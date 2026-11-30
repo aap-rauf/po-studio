@@ -14,4 +14,4 @@
 
 #selectMode{display:grid;place-items:center;min-width:44px;padding:0}
 
-#pairDetails{margin:20px 0;color:#425d50}#pairDetails summary{cursor:pointer;padding:8px 0}#pairDetails p{margin:.35rem 0}#pairCode{user-select:all;font-size:1rem}#copyResult{display:block}#saveReceipt{padding:10px 14px;background:#e1efe6;color:#1a5039;border-radius:8px;overflow-wrap:anywhere}
+#savedCheck{display:inline-block;margin-right:.25em}

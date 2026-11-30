@@ -44,11 +44,6 @@ function setupPhoneInbox({currentStore, storeLabel, session, apply, alreadyAdded
       showPairing();
     } catch (error) { status(error.message); }
   };
-  el('recoverPhone').onclick=()=>{
-    const token=el('recoverCode').value.trim().toLowerCase();
-    if(!/^[0-9a-f]{16}$/.test(token)){status('Enter the 16-character code shown on the phone.');return;}
-    try{recover(token);showPairing();}catch(error){status(error.message);}
-  };
   function issue(text){
     el('phoneIssue').textContent=text;
     el('phoneIssue').hidden=!text;

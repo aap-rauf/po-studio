@@ -6,13 +6,9 @@ try { prior=JSON.parse(localStorage.getItem('po-scanner-device')); } catch {}
 const device = params.has('url') ? {url:params.get('url'),write:params.get('key'),store:params.get('store'),name:params.get('name'),po:params.get('po')} : prior;
 const pairingHint = "Scan the QR code under Phone scans on your desktop to save items to a store.";
 let paired=false;
-el('copyCode').onclick=async()=>{
-  try{await navigator.clipboard.writeText(device.po);el('copyResult').textContent='Code copied.';}
-  catch{const range=document.createRange();range.selectNodeContents(el('pairCode'));const selection=getSelection();selection.removeAllRanges();selection.addRange(range);el('copyResult').textContent='Code selected. Use Copy on your device.';}
-};
 async function init(){
   if(!device || !ScanService.validUrl(device.url) || !device.write || !device.store || !device.name || !/^[0-9a-f]{16}$/.test(device.po)) { el('add').disabled=true; message(pairingHint);return; }
-  paired=true;el('pairDetails').hidden=false;el('pairCode').textContent=device.po;
+  paired=true;
   localStorage.setItem('po-scanner-device',JSON.stringify(device));
   history.replaceState(null,'',location.pathname);
   el('store').textContent=device.name;el('newItem').disabled=false;renderItems();loadNames();
@@ -30,7 +26,7 @@ function updateSyncState(){
   if(paired){
     if(!navigator.onLine)state=pending?'Offline · '+pending+' pending':'Offline';
     else if(pending)state=sending?'Syncing…':pending+' pending';
-    else state=keysForReceipt()?'Sent to sheet':'Ready';
+    else state=keysForReceipt()?'Synced':'Ready';
   }
   el('syncState').textContent=state;
 }
@@ -60,11 +56,19 @@ el('scanForm').onsubmit=event=>{
   if(!queueChange(barcode,delta))return;
   if(editing)leave();
   else {
-    page(true);el('saveReceipt').textContent='Saved on phone · '+(names.get(barcode)||barcode)+' × '+qty;
-    el('saveReceipt').hidden=false;el('barcode').focus();
+    page(true);el('barcode').focus();showSaved();
   }
   flush();
 };
+let savedTimer;
+function showSaved(){
+  const check=el('savedCheck');
+  clearTimeout(savedTimer);check.hidden=false;
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    check.animate([{opacity:0,transform:'scale(.75)'},{opacity:1,transform:'scale(1)'}],{duration:180});
+  }
+  savedTimer=setTimeout(()=>{check.hidden=true;},800);
+}
 let editing=null,selecting=false;
 const selected=new Set();
 function queueChange(barcode,delta){
@@ -84,6 +88,7 @@ function queueChange(barcode,delta){
 el('retry').onclick=flush;window.addEventListener('online',flush);setInterval(()=>{if(keys().length)flush();},30000);
 const historyPrefix='po-scanned-'+(device?.url||'')+'-';
 const names=new Map();
+function barcodeKey(code){return code.trim().toLowerCase().replace(/^0+(?=.)/,'');}
 async function loadNames(){
   try {
     let saved=JSON.parse(localStorage.getItem('po-studio-admin-inventory'));
@@ -92,9 +97,15 @@ async function loadNames(){
       const bytes=Uint8Array.from(atob(saved.data),c=>c.charCodeAt(0));
       saved=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
     }
-    for(const [codes,,name,,,store] of saved?.records||[]){
+    let records=saved?.records;
+    if(!Array.isArray(records)){
+      const response=await fetch('product-names.json');
+      if(!response.ok)throw Error('Catalog unavailable');
+      records=(await response.json()).map(([codes,name])=>[codes,null,name]);
+    }
+    for(const [codes,,name,,,store] of records){
       if(store && store!==device.store)continue;
-      for(const code of String(codes).split(/[,;|\n]+/)){const k=code.trim();if(k)names.set(k,names.has(k)&&names.get(k)!==name?'':name);}
+      for(const code of String(codes).split(/[,;|\n]+/)){const k=barcodeKey(code);if(k)names.set(k,names.has(k)&&names.get(k)!==name?'':name);}
     }
   } catch {}
   renderItems();
@@ -116,8 +127,8 @@ function renderItems(){
   const list=el('items');list.replaceChildren();
   for(const [barcode,qty] of groups){
     const li=document.createElement('li'), detail=document.createElement('div'),title=document.createElement('strong'),count=document.createElement('b');
-    const name=names.get(barcode);title.textContent=name||barcode;detail.append(title);
-    if(name){const label=document.createElement('small');label.textContent=barcode;detail.append(label);}
+    const name=names.get(barcodeKey(barcode));title.textContent=name||'Unrecognized product';detail.append(title);
+    {const label=document.createElement('small');label.textContent=barcode;detail.append(label);}
         const button=document.createElement('button');button.className='itemRow';
     if(selecting){
       button.setAttribute('aria-pressed',String(selected.has(barcode)));
@@ -164,10 +175,10 @@ el('selectAll').onclick=()=>{for(const code of balances().keys())selected.add(co
 el('deleteSelected').onclick=()=>removeCodes([...selected]);
 el('deleteItem').onclick=()=>{if(editing && removeCodes([editing]))leave();};
 function page(form,code=null){
-  el('saveReceipt').hidden=true;editing=form?code:null;
+  editing=form?code:null;
   el('formPage').hidden=!form;el('listPage').hidden=form;el('back').hidden=!form;
   if(form){
-    el('scanForm').reset();el('formTitle').textContent=editing?'Edit item':'Add item';el('add').textContent=editing?'Save changes':'Save & add next';
+    el('scanForm').reset();el('formTitle').textContent=editing?'Edit item':'Add item';
     el('barcode').readOnly=Boolean(editing);el('cameraBtn').hidden=Boolean(editing);
     el('deleteItem').hidden=!editing;
     if(editing){el('barcode').value=editing;el('qty').value=balances().get(editing);}
