@@ -15,3 +15,5 @@
 #selectMode{display:grid;place-items:center;min-width:44px;padding:0}
 
 #savedCheck{display:inline-block;margin-right:.25em}
+
+#duplicateScan{width:min(90vw,24rem);padding:20px;border:1px solid #ccd9d1;border-radius:12px;color:#173b31}#duplicateScan::backdrop{background:#102b2370}#duplicateScan p{overflow-wrap:anywhere}#duplicateScan form{display:flex;justify-content:flex-end;border:0;padding:0}#duplicateScan [value="add"]{background:#195944;color:white}

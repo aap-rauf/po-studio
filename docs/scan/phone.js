@@ -63,14 +63,32 @@ el('scanForm').onsubmit=event=>{
   if(!/^[a-zA-Z0-9][a-zA-Z0-9 ._:/+-]{0,127}$/.test(barcode)){message('Enter a valid product barcode.');return;}
   const qty=Number(el('qty').value);
   if(!/^[0-9]{1,6}$/.test(el('qty').value)||qty<1){message('Enter a quantity from 1 to 999999.');return;}
-  const delta=qty-(editing ? balances().get(editing)||0 : 0);
+  const totals=balances();
+  const existing=editing || [...totals.keys()].find(code=>barcodeKey(code)===barcodeKey(barcode));
+  const current=totals.get(existing)||0;
+  if(!editing && current){
+    const dialog=el('duplicateScan');
+    if(dialog.open)return;
+    const product=names.get(barcodeKey(barcode)) || barcode;
+    el('duplicateDescription').textContent=product+' · '+current+' already scanned. Add '+qty+' more for a total of '+(current+qty)+'?';
+    dialog.querySelector('form').onsubmit=choice=>{
+      choice.preventDefault();
+      dialog.close();
+      if(choice.submitter?.value==='add')saveScan(existing,qty);
+    };
+    dialog.showModal();
+    return;
+  }
+  saveScan(barcode,editing ? qty-current : qty);
+};
+function saveScan(barcode,delta){
   if(!queueChange(barcode,delta))return;
   if(editing)leave();
   else {
     page(true);el('barcode').focus();showSaved();
   }
   flush();
-};
+}
 let savedTimer;
 function showSaved(){
   const check=el('savedCheck');
