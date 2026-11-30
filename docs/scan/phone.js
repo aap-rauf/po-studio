@@ -28,7 +28,18 @@ function updateSyncState(){
     else if(pending)state=sending?'Syncing…':pending+' pending';
     else state=keysForReceipt()?'Synced':'Ready';
   }
-  el('syncState').textContent=state;
+  const indicator=el('syncState');
+  if(state==='Synced'){
+    indicator.textContent='✓';
+    indicator.setAttribute('role','img');
+    indicator.setAttribute('aria-label',state);
+    indicator.title=state;
+  }else{
+    indicator.textContent=state;
+    indicator.removeAttribute('role');
+    indicator.removeAttribute('aria-label');
+    indicator.removeAttribute('title');
+  }
 }
 window.addEventListener('offline',updateSyncState);
 async function flush(){
