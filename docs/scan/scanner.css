@@ -32,3 +32,10 @@ main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-vari
 .countReview div{min-width:0;padding:12px 8px}.countReview dt{font-size:13px;color:#506157}
 .countReview dd{margin:4px 0 0;font-size:clamp(16px,5vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .countReview div:last-child{background:#edf5ef;color:#195944;font-weight:600}
+
+#empty{display:grid;justify-items:center;gap:8px;padding:32px 16px;margin:0}
+#empty .reader-mark{color:#466653;margin-bottom:4px}#empty strong{font-weight:600}#empty span{font-size:14px;color:#506157}
+.field #cameraBtn{display:flex;align-items:center;gap:6px;background:#edf5ef;font-size:14px;font-weight:600;padding-inline:12px}
+#scanForm .field:focus-within{outline:2px solid #287257;outline-offset:1px}
+#scanForm .field input:focus-visible{outline:0}
+#scanForm footer button{min-height:48px}
