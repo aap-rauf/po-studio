@@ -70,7 +70,11 @@ el('scanForm').onsubmit=event=>{
     const dialog=el('duplicateScan');
     if(dialog.open)return;
     const product=names.get(barcodeKey(barcode)) || barcode;
-    el('duplicateDescription').textContent=product+' · '+current+' already scanned. Add '+qty+' more for a total of '+(current+qty)+'?';
+    el('duplicateDescription').textContent=product;
+    el('existingQty').textContent=current;
+    el('extraQty').textContent='+'+qty;
+    el('resultQty').textContent=current+qty;
+    dialog.querySelector('[value="add"]').textContent='Add '+qty;
     dialog.querySelector('form').onsubmit=choice=>{
       choice.preventDefault();
       dialog.close();

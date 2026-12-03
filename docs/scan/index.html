@@ -7,8 +7,9 @@
 <label for="qty">Quantity <span>*</span></label><div class="field"><input id="qty" type="text" inputmode="numeric" required pattern="[0-9]{1,6}" maxlength="6" value="1"><button id="minus" type="button" aria-label="Decrease quantity">−</button><button id="plus" type="button" aria-label="Increase quantity">+</button></div>
 <button type="button" id="deleteItem" hidden>Delete item</button><footer><div><button id="cancel" type="button">Cancel</button><button id="add" type="submit"><span id="savedCheck" hidden role="img" aria-label="Item added">✓ </span>Save</button></div></footer></form></section>
 <p id="status" role="status"></p><p id="pending" role="status"></p><button id="retry" hidden>Retry pending scans</button></main>
-<dialog id="duplicateScan" aria-labelledby="duplicateTitle" aria-describedby="duplicateDescription">
+<dialog id="duplicateScan" aria-labelledby="duplicateTitle" aria-describedby="duplicateDescription existingQty extraQty resultQty">
   <h2 id="duplicateTitle">Already scanned</h2><p id="duplicateDescription"></p>
+  <dl class="countReview"><div><dt>In order</dt><dd id="existingQty"></dd></div><div><dt>Adding</dt><dd id="extraQty"></dd></div><div><dt>New total</dt><dd id="resultQty"></dd></div></dl>
   <form method="dialog"><button type="submit" value="cancel" autofocus>Cancel</button><button type="submit" value="add">Add</button></form>
 </dialog>
 <dialog id="viewfinder" aria-label="Scan barcode"><div id="camera"></div><div class="aim"></div><div class="cameraTools"><button id="torch" hidden>Light</button><button id="flip" hidden>Switch camera</button><button id="closeCamera">Close</button></div></dialog>

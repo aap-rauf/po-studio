@@ -17,3 +17,18 @@
 #savedCheck{display:inline-block;margin-right:.25em}
 
 #duplicateScan{width:min(90vw,24rem);padding:20px;border:1px solid #ccd9d1;border-radius:12px;color:#173b31}#duplicateScan::backdrop{background:#102b2370}#duplicateScan p{overflow-wrap:anywhere}#duplicateScan form{display:flex;justify-content:flex-end;border:0;padding:0}#duplicateScan [value="add"]{background:#195944;color:white}
+
+body{background:#f4f5f4;color:#23362c}.bar{padding:16px 20px}.bar h1{font-weight:600}.bar small{font-weight:500}
+main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-variant-numeric:tabular-nums}
+#items:not(:empty){border:1px solid #d9e1dc;border-radius:12px;overflow:hidden;background:white}
+#items li{margin:0;border:0;border-radius:0}#items li+li{border-top:1px solid #e2e7e4}
+.itemRow{border-radius:0;padding:16px;gap:16px}.itemRow strong{font-weight:600}.itemRow small{margin-top:4px;font:13px/1.4 ui-monospace,monospace;color:#506157}
+.itemRow b{min-width:4ch;text-align:right;font-size:18px;font-weight:600}.itemRow:focus-visible{outline-offset:-3px}
+#scanForm{padding:20px;gap:8px}#scanForm label{font-weight:500}#scanForm label[for="qty"]{margin-top:8px}
+#qty{font-variant-numeric:tabular-nums;font-weight:600}.field button svg,#back svg,.selection svg{width:20px;height:20px;stroke-width:1.7}
+#duplicateDescription{font-size:18px;line-height:1.35;font-weight:500;margin:8px 0 20px}
+#duplicateScan h2{font-size:14px;font-weight:500;color:#506157;margin:0}
+.countReview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 24px;border-block:1px solid #dae2dc}
+.countReview div{min-width:0;padding:12px 8px}.countReview dt{font-size:13px;color:#506157}
+.countReview dd{margin:4px 0 0;font-size:clamp(16px,5vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.countReview div:last-child{background:#edf5ef;color:#195944;font-weight:600}
