@@ -62,3 +62,9 @@ main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-vari
 #scanForm #formTitle{margin:0;overflow-wrap:anywhere}
 
 header .selection{max-width:36rem;margin:0 auto;padding:16px;align-items:center}
+
+#selectedCount{color:white;font-weight:500;font-variant-numeric:tabular-nums}
+#selectAll{color:white;background:transparent;border-color:transparent;text-decoration:underline;text-underline-offset:3px}
+.selectionCheck{display:grid;place-items:center;flex:0 0 20px;width:20px;height:20px;box-sizing:border-box;border:2px solid #607469;border-radius:4px}
+.itemRow[aria-pressed="true"] .selectionCheck{background:#195944;border-color:#195944;color:white}
+.itemRow[aria-pressed="true"] .selectionCheck::after{content:"";width:5px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}

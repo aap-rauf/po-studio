@@ -164,7 +164,7 @@ function renderItems(){
         const button=document.createElement('button');button.className='itemRow';
     if(selecting){
       button.setAttribute('aria-pressed',String(selected.has(barcode)));
-      const mark=document.createElement('span');mark.textContent=selected.has(barcode)?'☑':'☐';button.append(mark);
+      const mark=document.createElement('span');mark.className='selectionCheck';mark.setAttribute('aria-hidden','true');button.append(mark);
     }
     let timer, startX, startY, held=false;
     function selectRow(){
@@ -194,6 +194,7 @@ function renderItems(){
   el('storeHeader').hidden=selecting;
   el('selectionBar').hidden=!selecting;el('selectMode').hidden=!selecting;
   el('selectAll').hidden=!selecting;el('deleteSelected').hidden=!selecting;
+  el('selectedCount').textContent=selected.size+' selected';
   el('deleteSelected').disabled=!selected.size;
   el('empty').hidden=groups.size>0;el('itemCount').textContent=groups.size+(groups.size===1?' item':' items');updateSyncState();
 }
