@@ -207,13 +207,14 @@ el('selectAll').onclick=()=>{for(const code of balances().keys())selected.add(co
 el('deleteSelected').onclick=()=>removeCodes([...selected]);
 el('deleteItem').onclick=()=>{if(editing && removeCodes([editing]))leave();};
 function page(form,code=null,edit=false){
+  if(form && selecting){selecting=false;selected.clear();renderItems();}
   editing=form?code:null;
   const review=Boolean(form && code && !edit);
   el('reviewPage').hidden=!review;
   el('formPage').hidden=!form || review;el('listPage').hidden=form;el('back').hidden=!form;
   if(review){renderReview();message('');return;}
   if(form){
-    el('scanForm').reset();el('formTitle').textContent=editing?(names.get(barcodeKey(code))||'Edit quantity'):'Add item';
+    el('scanForm').reset();el('formTitle').hidden=!editing;el('formTitle').textContent=editing?(names.get(barcodeKey(code))||'Edit quantity'):'';
     el('barcode').readOnly=Boolean(editing);el('cameraBtn').hidden=Boolean(editing);
 
     if(editing){el('barcode').value=editing;el('qty').value=balances().get(editing);}
