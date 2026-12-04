@@ -49,7 +49,7 @@ main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-vari
   padding:16px;
 }
 .reviewFacts dt{font-size:.875rem;line-height:1.4;color:#506157}
-.reviewFacts dd{margin:4px 0 0;font-size:1.375rem;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.reviewFacts dd{margin:4px 0 0;font-size:1.125rem;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 
 .bar .scanSummary{margin-inline-start:auto;align-self:flex-start;flex:none;text-align:end;color:#e2eee6;font-size:12px;display:grid;justify-items:end;gap:4px}
 #syncState{display:inline-flex;align-items:center;gap:4px}
@@ -57,8 +57,12 @@ main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-vari
 @media(prefers-reduced-motion:no-preference){#syncState[data-state="Syncing…"] svg{animation:phone-sync 1.2s linear infinite}}
 @keyframes phone-sync{to{transform:rotate(360deg)}}
 .reviewFacts{background:white;border:1px solid #dae4dd;border-radius:12px;padding:20px;gap:20px}
-#reviewName{font-weight:600}
-#reviewBarcode{font:1rem/1.4 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+#reviewName{font-weight:600;--review-trim:.5em}
+#reviewBarcode{--review-trim:.5555556em}
+#reviewName,#reviewBarcode{display:flow-root}
+/* Trim the last line box while preserving full line spacing on wrapped values. */
+#reviewName::after,#reviewBarcode::after{content:"";display:block;margin-block-start:calc(0px - var(--review-trim))}
+#reviewBarcode{font:1.125rem/1.4 ui-monospace,monospace;font-variant-numeric:tabular-nums}
 #scanForm #formTitle{margin:0;overflow-wrap:anywhere}
 
 header .selection{max-width:36rem;margin:0 auto;padding:16px;align-items:center}
