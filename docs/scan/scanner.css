@@ -41,7 +41,12 @@ main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-vari
 #scanForm footer button{min-height:48px}
 
 .reviewHead{display:flex;justify-content:flex-end}
-.reviewFacts #reviewName{font-weight:600}.reviewHead button,#editItem{display:grid;place-items:center}
-.reviewHead button{min-width:44px;padding:0;flex:none}.reviewFacts{margin:16px 0;background:white;border:1px solid #dae4dd;border-radius:12px;padding:0 16px}
-.reviewFacts div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:16px 0}.reviewFacts div+div{border-top:1px solid #dae4dd}
-.reviewFacts dt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.reviewFacts dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.reviewFacts #reviewQty{font-size:22px;font-weight:600}
+.reviewHead button,#editItem{display:grid;place-items:center}
+.reviewHead button{min-width:44px;padding:0;flex:none}.reviewFacts{
+  display:grid;
+  gap:22px;
+  margin:12px 0;
+  padding:16px;
+}
+.reviewFacts dt{font-size:.875rem;line-height:1.4;color:#506157}
+.reviewFacts dd{margin:4px 0 0;font-size:1.375rem;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
