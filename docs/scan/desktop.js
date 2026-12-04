@@ -1,77 +1,88 @@
-function setupPhoneInbox({currentStore, storeLabel, session, apply, alreadyAdded, recover, notify}) {
+function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, notify}) {
   const el = id => document.getElementById(id);
-  const dialog = el('sheetInbox');
   const status = text => el('sheetStatus').textContent = text;
-  let config = JSON.parse(localStorage.getItem('po-scan-config') || 'null');
-  let active = '', cursor = 1, busy = false;
-  const applied = new Set();
-  const pending = new Map();
-
-  function showPairing() {
-    const token = session(true);
-    const url = new URL('https://aap-rauf.github.io/po-studio/scan/');
-    url.hash = new URLSearchParams({url:config.url,key:config.write,store:currentStore(),name:storeLabel(),po:token});
-    const qr = qrcode(0,'M');
-    qr.addData(url.href);
-    qr.make();
+  let starting=false, active, peer, previous = new Map();
+  const connections = new Set();
+  function currentRows() {
+    return new Map(rows().map(row => [row.code, row]));
+  }
+  function send(connection, data) {
+    try { connection.send(data); }
+    catch { connection.close(); connections.delete(connection); }
+  }
+  function publish(ack, sender) {
+    const next = currentRows(), changes = [];
+    for (const [code, row] of next) {
+      const old = previous.get(code);
+      if (!old || old.qty !== row.qty || old.name !== row.name) changes.push(row);
+    }
+    for (const code of previous.keys()) if (!next.has(code)) changes.push({code, removed:true});
+    previous = next;
+    for (const c of connections) {
+      if (changes.length || c === sender) send(c,{type:'update',changes,ack:c === sender ? ack : null});
+    }
+  }
+  async function refresh() {
+    const pairing = session(false);
+    if (active !== pairing?.room) {
+      peer?.destroy(); peer = null; connections.clear(); active = pairing?.room;
+    }
+    if (!active) return;
+    if (peer && !peer.destroyed) {
+      if (peer.disconnected) peer.reconnect();
+      return;
+    }
+    if(starting)return;
+    const room=active;
+    starting=true;
+    try{
+      const options=await poPeerOptions();
+      if(room!==session(false)?.room)return;
+      peer=new Peer(room,options);
+    }catch(error){status(error.message);return;}
+    finally{starting=false;}
+    const host=peer;
+    previous = currentRows();
+    host.on('open', () => status('Ready to pair. Keep this PO open.'));
+    host.on('error', error => {
+      if (peer !== host) return;
+      status(error.type === 'unavailable-id' ? 'This PO is open on another desktop tab.' : 'Connection interrupted. Retrying…');
+    });
+    host.on('connection', c => {
+      const valid = () => host === peer && active === session(false)?.room &&
+        c.metadata?.key === session(false)?.key;
+      if (!valid()) { c.on('open',()=>c.close()); return; }
+      c.on('close',()=>{connections.delete(c); if (!connections.size) status('Waiting for a phone.');});
+      c.on('error',()=>{connections.delete(c);c.close();});
+      c.on('data', msg => {
+        if (!valid()) { c.close(); return; }
+        if (msg?.type === 'hello') {
+          publish();
+          connections.add(c);
+          const receipts = session(false).receipts || {};
+          const ack = Array.isArray(msg.pending) ? msg.pending.filter(id=>Object.hasOwn(receipts,id)) : [];
+          send(c,{type:'snapshot',rows:[...previous.values()],ack});
+          status('Phone connected.');
+        } else if (connections.has(c) && msg?.type === 'change') {
+          try { apply(msg); publish(msg.id,c); }
+          catch (error) { send(c,{type:'issue',text:error.message}); }
+        }
+      });
+    });
+  }
+  window.addEventListener('po-updated',()=>{refresh(); if(connections.size) publish();});
+  setInterval(refresh,5000);
+  el('sheetOpen').onclick = () => {
+    if (!currentStore()) { notify('Select a store before connecting a phone.'); return; }
+    const pairing = session(true);
+    const url = new URL('scan/',location.href);
+    url.hash = new URLSearchParams({room:pairing.room,key:pairing.key,store:currentStore(),name:storeLabel()});
+    const qr = qrcode(0,'M'); qr.addData(url.href); qr.make();
     el('sheetQr').innerHTML = qr.createSvgTag({cellSize:4,margin:16,scalable:true});
     el('sheetPhoneLink').href = url.href;
     el('sheetTitle').textContent = storeLabel();
-    el('sheetSetup').hidden = true;
-    el('sheetConnected').hidden = false;
-    status('Scan to send items to this PO.');
-    pull();
-  }
-  el('sheetOpen').onclick = () => {
-    if (!currentStore()) { notify('Select a store before connecting a phone.'); el('storeSearch').focus(); return; }
-    if (config) showPairing();
-    else {
-      el('sheetSetup').hidden = false;
-      el('sheetSetup').open = true;
-      el('sheetConnected').hidden = true;
-      status('Connect this desktop once to enable scanning.');
-    }
-    dialog.showModal();
+    el('sheetInbox').showModal();
+    status(connections.size?'Phone connected.':'Waiting for a phone.');
+    refresh();
   };
-  el('sheetSaveConfig').onclick = async () => {
-    try {
-      const candidate = JSON.parse(el('sheetConfig').value);
-      if (!candidate.read || !candidate.write) throw Error('Paste the complete connection details.');
-      await ScanService.request(candidate.url,{action:'read',key:candidate.read,after:1});
-      localStorage.setItem('po-scan-config',JSON.stringify(candidate));
-      config = candidate;
-      el('sheetConfig').value = '';
-      showPairing();
-    } catch (error) { status(error.message); }
-  };
-  function issue(text){
-    el('phoneIssue').textContent=text;
-    el('phoneIssue').hidden=!text;
-  }
-  async function pull() {
-    const token = session(false), store = currentStore();
-    if (!config || !token || !store){issue('');return;}
-    if(busy || document.hidden)return;
-    if (active !== token) { active = token; cursor = 1; applied.clear(); pending.clear(); }
-    busy = true;
-    try {
-      let page;
-      do {
-        page = await ScanService.request(config.url,{action:'read',key:config.read,after:cursor});
-        if (token !== session(false) || store !== currentStore()) return;
-        for (const row of page.rows) {
-          if (row[2] === store && row[0].startsWith(token)) pending.set(row[0],row);
-        }
-        cursor = page.after;
-      } while (page.more);
-      for (const [id,row] of pending) {
-        if (applied.has(id) || alreadyAdded(id) || apply(row)) { applied.add(id); pending.delete(id); }
-      }
-      issue(pending.size?'Phone scan awaiting a catalog match: '+pending.values().next().value[3]:'');
-      status(pending.size ? pending.size+' unmatched scan(s). Check the product catalog.' : 'Ready for phone scans.');
-    } catch (error) { issue('Phone sync paused. Open Phone scans for details.');status('Sync paused. Retrying automatically. '+error.message); }
-    finally { busy = false; }
-  }
-  setInterval(pull,6000);
-  document.addEventListener('visibilitychange',pull);
 }

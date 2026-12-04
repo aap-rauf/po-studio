@@ -1,53 +1,92 @@
 const el = id => document.getElementById(id);
 const message = text => el('status').textContent=text;
 const params = new URLSearchParams(location.hash.slice(1));
-let prior;
-try { prior=JSON.parse(localStorage.getItem('po-scanner-device')); } catch {}
-const device = params.has('url') ? {url:params.get('url'),write:params.get('key'),store:params.get('store'),name:params.get('name'),po:params.get('po')} : prior;
-const pairingHint = "Scan the QR code under Phone scans on your desktop to save items to a store.";
-let paired=false;
-async function init(){
-  if(!device || !ScanService.validUrl(device.url) || !device.write || !device.store || !device.name || !/^[0-9a-f]{16}$/.test(device.po)) { el('add').disabled=true; message(pairingHint);return; }
-  paired=true;
-  localStorage.setItem('po-scanner-device',JSON.stringify(device));
-  history.replaceState(null,'',location.pathname);
-  el('store').textContent=device.name;el('newItem').disabled=false;renderItems();loadNames();
-  flush();
+const deviceKey='po-direct-device';
+const device=params.has('room') ? Object.fromEntries(params) : JSON.parse(localStorage.getItem(deviceKey)||'null');
+const pairingHint='Open Phone scans on the desktop and scan the QR for this PO.';
+const stateKey='po-direct-order-'+device?.room;
+let state=JSON.parse(localStorage.getItem(stateKey)||'{"rows":[],"pending":[]}');
+let startingPeer=false, paired=false, peer, link, ready=false, inflight='', lastSend=0;
+function persist(next) {
+  localStorage.setItem(stateKey,JSON.stringify(next));
+  state=next;
 }
-const prefix='po-send-'+(device?.url||'')+'-';
-let sending=false;
-function keys(){return Object.keys(localStorage).filter(k=>k.startsWith(prefix));}
-function keysForReceipt(){
-  return Object.keys(localStorage).some(key=>key.startsWith(historyPrefix+device.po));
-}
-function updateSyncState(){
-  const pending=keys().filter(key=>key.startsWith(prefix+device?.po)).length;
-  let state='Unpaired';
-  if(paired){
-    if(!navigator.onLine)state=pending?'Offline · '+pending+' pending':'Offline';
-    else if(pending)state=sending?'Syncing…':pending+' pending';
-    else state=keysForReceipt()?'Synced':'Ready';
-  }
+function updateSyncState() {
+  const count=state.pending.length;
+  const label=!paired?'Unpaired':count?count+' pending':ready?'Synced':'Waiting for desktop';
   const indicator=el('syncState');
-  indicator.dataset.state=state;
-  indicator.title=state;
-  el('syncLabel').textContent=state;
+  indicator.dataset.state=label;indicator.title=label;el('syncLabel').textContent=label;
+  el('pending').textContent=count && !ready?count+' pending on this phone':'';
+  el('retry').hidden=!count;
 }
-window.addEventListener('offline',updateSyncState);
-async function flush(){
-  if(sending || !device)return;
-  sending=true;updateSyncState();
-  try {
-    for(const key of keys().sort((a,b)=>JSON.parse(localStorage.getItem(a)).time-JSON.parse(localStorage.getItem(b)).time)){
-      const scan=JSON.parse(localStorage.getItem(key));
-      const result=await ScanService.request(device.url,{...scan,action:'submit',key:device.write});
-      if(result.id!==scan.id) throw Error('Missing receipt.');
-      localStorage.setItem(historyPrefix+scan.id,JSON.stringify(scan));localStorage.removeItem(key);renderItems();
-      if(el('status').textContent.startsWith('Scan pending.'))message('');
-    }
-  } catch(error){message('Scan pending. '+error.message);}
-  finally{sending=false;updateSyncState();const n=keys().length;el('pending').textContent=n?n+' pending on this phone':'';el('retry').hidden=!n;}
+function flush(){
+  if(!ready || !link?.open || inflight || !state.pending.length)return;
+  const change=state.pending[0];
+  inflight=change.id;lastSend=Date.now();
+  link.send({type:'change',...change});
 }
+async function connect(){
+  if(!paired || !navigator.onLine)return;
+  if(peer && !peer.destroyed){
+    if(peer.disconnected)peer.reconnect();
+    else if(peer.open && !link)dial();
+    return;
+  }
+  if(startingPeer)return;
+  startingPeer=true;
+  try{peer=new Peer(await poPeerOptions());}
+  catch(error){message(error.message);return;}
+  finally{startingPeer=false;}
+  peer.on('open',dial);
+  peer.on('error',()=>{if(!ready)disconnect();});
+}
+function disconnect(){
+  const old=link;link=null;ready=false;inflight='';old?.close();updateSyncState();
+}
+function dial(){
+  if(link || !peer.open)return;
+  const c=link=peer.connect(device.room,{reliable:true,metadata:{key:device.key}});
+  const timeout=setTimeout(()=>{
+    if(link!==c || ready)return;
+    disconnect();message('Could not reach the desktop. Keep this PO open and check the network.');
+  },18000);
+  c.on('open',()=>c.send({type:'hello',pending:state.pending.map(op=>op.id)}));
+  c.on('close',()=>{clearTimeout(timeout);if(link===c)disconnect();});
+  c.on('error',()=>{if(link===c)disconnect();});
+  c.on('data',msg=>{
+    if(link!==c)return;
+    if(msg.type==='issue'){inflight='';message(msg.text);return;}
+    let rows, acknowledged;
+    if(msg.type==='snapshot'){
+      rows=msg.rows;acknowledged=new Set(msg.ack);
+    }else if(msg.type==='update' && ready){
+      const byCode=new Map(state.rows.map(row=>[row.code,row]));
+      for(const row of msg.changes){
+        if(row.removed)byCode.delete(row.code);else byCode.set(row.code,row);
+      }
+      rows=[...byCode.values()];acknowledged=new Set([msg.ack]);
+    }else return;
+    try{persist({rows,pending:state.pending.filter(op=>!acknowledged.has(op.id))});}
+    catch{disconnect();message('Phone storage is full.');return;}
+    ready=true;clearTimeout(timeout);
+    if(acknowledged.has(inflight))inflight='';
+    for(const row of rows)if(row.name)names.set(barcodeKey(row.code),row.name);
+    message('');renderItems();flush();
+  });
+}
+function init(){
+  if(!/^po-[a-f0-9-]{36}$/.test(device?.room)||!device.key||!device.store){message(pairingHint);return;}
+  localStorage.setItem(deviceKey,JSON.stringify(device));
+  history.replaceState(null,'',location.pathname);
+  paired=true;el('store').textContent=device.name;el('newItem').disabled=false;
+  for(const row of state.rows)if(row.name)names.set(barcodeKey(row.code),row.name);
+  renderItems();loadNames();connect();
+}
+el('retry').onclick=()=>{if(ready)flush();else connect();};
+window.addEventListener('online',connect);
+window.addEventListener('offline',disconnect);
+setInterval(()=>{if(inflight && Date.now()-lastSend>15000)disconnect();connect();},5000);
+
 el('scanForm').onsubmit=event=>{
   event.preventDefault();
   if(!paired){message(pairingHint);return;}
@@ -76,10 +115,10 @@ el('scanForm').onsubmit=event=>{
     dialog.showModal();
     return;
   }
-  saveScan(barcode,editing ? qty-current : qty);
+  saveScan(barcode,qty);
 };
-function saveScan(barcode,delta){
-  if(!queueChange(barcode,delta))return;
+function saveScan(barcode,qty){
+  if(!queueChange(barcode,qty,editing?"set":"add"))return;
   if(editing)page(true,editing);
   else {
     page(true);el('barcode').focus();showSaved();
@@ -97,22 +136,12 @@ function showSaved(){
 }
 let editing=null,selecting=false;
 const selected=new Set();
-function queueChange(barcode,delta){
-  try {
-    while(delta){
-      const qty=Math.min(999999,Math.abs(delta));
-      const random=crypto.randomUUID().replaceAll('-','');
-      // A dash after the PO token marks a subtraction in the append-only scan sheet.
-      const id=device.po+(delta<0?'-'+random.slice(-19):random.slice(-20));
-      const row={id,store:device.store,time:Date.now(),barcode,qty};
-      localStorage.setItem(prefix+id,JSON.stringify(row));
-      delta-=Math.sign(delta)*qty;
-    }
-    return true;
-  }catch{message('Phone storage is full. Check the item list before retrying.');renderItems();return false;}
+function queueChange(barcode,qty,action){
+  try{
+    const change={id:crypto.randomUUID(),barcode,qty,action};
+    persist({...state,pending:[...state.pending,change]});updateSyncState();return true;
+  }catch{message('Phone storage is full.');return false;}
 }
-el('retry').onclick=flush;window.addEventListener('online',flush);setInterval(()=>{if(keys().length)flush();},30000);
-const historyPrefix='po-scanned-'+(device?.url||'')+'-';
 const names=new Map();
 function barcodeKey(code){return code.trim().toLowerCase().replace(/^0+(?=.)/,'');}
 async function loadNames(){
@@ -137,15 +166,14 @@ async function loadNames(){
   renderItems();
 }
 function balances(){
-  const all=new Map(), groups=new Map();
-  for(const key of Object.keys(localStorage)){
-    if(!device?.po || !(key.startsWith(prefix+device.po)||key.startsWith(historyPrefix+device.po)))continue;
-    try{const row=JSON.parse(localStorage.getItem(key));if(row.store===device.store)all.set(row.id,row);}catch{}
+  const groups=new Map(state.rows.map(row=>[row.code,row.qty]));
+  const codes=new Map([...groups.keys()].map(code=>[barcodeKey(code),code]));
+  for(const op of state.pending){
+    const key=barcodeKey(op.barcode),code=codes.get(key)||op.barcode;
+    codes.set(key,code);
+    if(op.action==='delete')groups.delete(code);
+    else groups.set(code,op.qty+(op.action==='add'?(groups.get(code)||0):0));
   }
-  for(const row of [...all.values()].sort((a,b)=>(b.time||0)-(a.time||0))){
-    groups.set(row.barcode,(groups.get(row.barcode)||0)+(row.id[16]==='-'?-row.qty:row.qty));
-  }
-  for(const [code,qty] of groups)if(qty<=0)groups.delete(code);
   return groups;
 }
 function renderReview(){
@@ -199,9 +227,8 @@ function renderItems(){
   el('empty').hidden=groups.size>0;el('itemCount').textContent=groups.size+(groups.size===1?' item':' items');updateSyncState();
 }
 function removeCodes(codes){
-  const totals=balances();
   if(!confirm('Delete '+codes.length+' selected item'+(codes.length===1?'':'s')+' from this order?'))return false;
-  for(const code of codes)if(!queueChange(code,-(totals.get(code)||0)))return false;
+  for(const code of codes)if(!queueChange(code,0,'delete'))return false;
   selecting=false;selected.clear();renderItems();flush();return true;
 }
 el('selectMode').onclick=()=>{selecting=!selecting;selected.clear();renderItems();};
@@ -286,4 +313,4 @@ el('torch').onclick=async()=>{
   catch{el('torch').hidden=true;}
 };
 window.addEventListener('pagehide',stopCamera);
-init().catch(e=>message(e.message));
+try{init();}catch(error){message(error.message);}

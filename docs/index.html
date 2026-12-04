@@ -163,13 +163,7 @@
 </dialog>
 <dialog class="admin-dialog" id="sheetInbox" aria-labelledby="sheetTitle">
   <div class="admin-form"><h2 id="sheetTitle">Phone scans</h2>
-    <details id="sheetSetup"><summary>Connect desktop</summary>
-      <p><a href="scan/setup.html" target="_blank" rel="noopener">Set up a private scan sheet</a></p>
-      <label for="sheetConfig">Connection details from your scan sheet</label>
-      <input type="password" autocomplete="off" id="sheetConfig">
-      <button type="button" class="btn" id="sheetSaveConfig">Connect desktop</button>
-    </details>
-    <section id="sheetConnected" hidden>
+    <section id="sheetConnected">
       <p>Open your phone camera and scan this QR code. Saved items appear in this order automatically.</p><div id="sheetQr" style="width:min(100%,280px);margin:auto"></div>
         <a id="sheetPhoneLink" target="_blank" rel="noopener noreferrer">Open scanner in this browser</a>
     </section>
@@ -178,7 +172,7 @@
   </div>
 </dialog>
 <script src="scan/vendor/qrcode.js"></script>
-<script src="scan/common.js"></script><script src="scan/desktop.js"></script>
+<script src="scan/peer-options.js"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=direct1"></script>
 <script>
     (async()=>{
       let STORES=[];
@@ -223,8 +217,13 @@
         displayOrder(order);
       }
       const snapshotKey='po-studio-paired-tab';
+      function persistDirectOrder(){
+        if(phoneSession?.room && phoneSession.store===storeId)localStorage.setItem('po-direct-desktop-'+orderId,JSON.stringify({items,phoneSession}));
+      }
       function savePairedOrder(){
+        window.dispatchEvent(new Event('po-updated'));
         try{
+          persistDirectOrder();
           if(!phoneSession && !createOrder?.phoneSession) sessionStorage.removeItem(snapshotKey);
           else sessionStorage.setItem(snapshotKey,JSON.stringify({...currentOrder(),createOrder}));
         }catch{toast('Could not keep the paired order for reload. Save it as a draft.');}
@@ -233,6 +232,10 @@
         let data;
         try{data=JSON.parse(sessionStorage.getItem(snapshotKey));}catch{}
         if(!data || !(data.phoneSession?.store===data.storeId || data.createOrder?.phoneSession) || !Array.isArray(data.items))return false;
+        if(data.phoneSession?.room){
+          const saved=JSON.parse(localStorage.getItem('po-direct-desktop-'+data.orderId)||'null');
+          if(saved?.phoneSession?.room===data.phoneSession.room)Object.assign(data,saved);
+        }
         createOrder=data.createOrder||null;
         if(createOrder)showBuilder();
         ({phoneSession,orderId,storeId,storeName,items,currentCompanyName,currentNotes}=data);
@@ -240,7 +243,7 @@
       }
       window.addEventListener('pagehide',savePairedOrder);
 
-      function setOrderId(){phoneSession=null;savePairedOrder();orderId=`PO-${String(Date.now()).slice(-6)}`}
+      function setOrderId(){phoneSession=null;savePairedOrder();orderId='PO-'+crypto.randomUUID()}
       function openStoreList(query){const q=(query??'').trim().toLocaleLowerCase();storeResults=STORES.filter(s=>s.name.toLocaleLowerCase().includes(q)||s.id.toLocaleLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));activeStoreIndex=storeResults.length?0:-1;const list=$('storeList');list.replaceChildren();if(!storeResults.length){const none=document.createElement('div');none.className='store-none';none.textContent='No stores found';list.appendChild(none)}else storeResults.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.className='store-option'+(i===activeStoreIndex?' active':'');b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===activeStoreIndex));b.textContent=s.name;b.addEventListener('mousedown',e=>e.preventDefault());b.addEventListener('click',()=>chooseStore(s));list.appendChild(b)});list.hidden=false;$('storeSearch').setAttribute('aria-expanded','true')}
       function closeStoreList(){ $('storeList').hidden=true;$('storeSearch').setAttribute('aria-expanded','false');activeStoreIndex=-1 }
       function restoreLastStore(){let savedId='';try{savedId=localStorage.getItem("po-studio-last-store-id")||''}catch{}const saved=STORES.find(s=>s.id===savedId);if(!saved){if(savedId)try{localStorage.removeItem("po-studio-last-store-id")}catch{}return}storeId=saved.id;storeName=saved.name;$("storeSearch").value=storeName;}function chooseStore(s){if(items.length&&s.id!==storeId){$('storeSearch').value=storeName;closeStoreList();toast('Start a new PO before changing stores');return}storeId=s.id;storeName=s.name;try{localStorage.setItem("po-studio-last-store-id",storeId)}catch{}$('storeSearch').value=s.name;closeStoreList();if(inventoryRecords.length)buildInventory();dirtyState()}
@@ -406,6 +409,9 @@
               currentCompanyName:'',currentNotes:'',barcode:'',quantity:'1'};
           }
         }
+        let direct;
+        try{direct=JSON.parse(localStorage.getItem('po-direct-desktop-'+d.id));}catch{}
+        if(direct?.phoneSession?.store===d.storeId && Array.isArray(direct.items))d={...d,...direct};
         displayOrder(draftEdits.get(d.id)||{
           orderId:d.id,phoneSession:d.phoneSession||null,storeId:d.storeId,
           storeName:STORES.find(s=>s.id===d.storeId)?.name||'',
@@ -478,44 +484,37 @@
         currentStore:()=>storeId,
         storeLabel:()=>storeName,
         notify:toast,
-        recover:token=>{
-          if(phoneSession?.token===token)return;
-          if(items.length)throw Error('Save this order and start an empty PO before recovering a different pairing.');
-          const draft=drafts().find(d=>d.phoneSession?.token===token && d.storeId===storeId);
-          if(draft)loadDraft(draft);
-          else phoneSession={store:storeId,token};
-          savePairedOrder();
-        },
         session:create=>{
-          if (create && (!phoneSession || phoneSession.store !== storeId)) {
-            phoneSession={store:storeId,token:crypto.randomUUID().replaceAll('-','').slice(0,16)};savePairedOrder();
+          if(create && (!phoneSession?.room || phoneSession.store!==storeId)){
+            phoneSession={store:storeId,room:'po-'+crypto.randomUUID(),key:crypto.randomUUID(),receipts:{}};
+            savePairedOrder();
           }
-          return phoneSession?.store===storeId ? phoneSession.token : '';
+          return phoneSession?.store===storeId && phoneSession.room ? phoneSession : null;
         },
-        alreadyAdded:id=>phoneSession?.processed?.includes(id) || items.some(item=>item.phoneScanIds?.includes(id)) || drafts().some(d=>(d.items||[]).some(item=>item.phoneScanIds?.includes(id))),
-        apply: row => {
-          const [id,,assignedStore,barcode,quantity]=row;
-          const match=inventoryByBarcode[normalizeBarcode(barcode)];
-          if(!match || match.ambiguous || assignedStore!==storeId)return false;
-          if(id[16]==='-'){
-            const item=items.find(entry=>entry.sku===match.sku);
-            if(item){
-              item.modifiedStock=Math.max(0,Number(item.modifiedStock)-Number(quantity));
-              if(!item.modifiedStock){
-                (phoneSession.processed ||= []).push(...(item.phoneScanIds||[]));
-                items.splice(items.indexOf(item),1);
-              }
-              render();dirtyState();
-            }
-            (phoneSession.processed ||= []).push(id);savePairedOrder();
-            return true;
+        rows:()=>items.map(it=>({code:it.barcode,name:it.product,qty:Number(it.modifiedStock)||0})),
+        apply:change=>{
+          const {id,barcode,action,qty}=change;
+          if(typeof id!=='string' || !/^[a-f0-9-]{36}$/.test(id) || typeof barcode!=='string' || barcode.length>128 ||
+             !['add','set','delete'].includes(action) || !Number.isSafeInteger(qty) || qty<0 || qty>999999)throw Error('Invalid scan.');
+          const receipts=phoneSession.receipts ||= {};
+          if(Object.hasOwn(receipts,id))return;
+          const product=inventoryByBarcode[normalizeBarcode(barcode)];
+          let index=items.findIndex(it=>normalizeBarcode(it.barcode)===normalizeBarcode(barcode) || (product && it.sku===product.sku));
+          if(index<0 && action!=='delete' && (!product || product.ambiguous))throw Error('Check the desktop catalog for barcode '+barcode+'.');
+          const before=items;
+          items=items.slice();
+          if(action==='delete'){
+            if(index>=0)items.splice(index,1);
+          }else{
+            const it=index>=0 ? items[index] : {barcode:product.barcode,sku:product.sku,product:product.product,category:product.category,recommended:product.recommended,reason:'',expectedDate:''};
+            const modifiedStock=qty+(action==='add' ? Number(it.modifiedStock)||0 : 0);
+            items[index>=0?index:items.length]={...it,modifiedStock};
           }
-          if(!addScanned(barcode,Number(quantity)))return false;
-          (phoneSession.processed ||= []).push(id);
-          const sku=inventoryByBarcode[normalizeBarcode(barcode)].sku;
-          const item=items.find(entry=>entry.sku===sku);
-          (item.phoneScanIds ||= []).push(id);savePairedOrder();
-          return true;
+          receipts[id]=true;
+          try {persistDirectOrder();}
+          catch {items=before;delete receipts[id];throw Error('Desktop storage is full. Scan is still pending.');}
+          render();resetDraftFeedback();
+          try{sessionStorage.setItem(snapshotKey,JSON.stringify({...currentOrder(),createOrder}));}catch{}
         }
       });
       await loadAdminData();if(!restorePairedOrder()){if(STORES.length)restoreLastStore();setOrderId();}void refreshStores();render();$('draftCount').textContent=drafts().length;

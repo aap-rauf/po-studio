@@ -1,4 +1,20 @@
-# PO Studio phone sync
+# Phone sync on GitHub Pages
+
+Open a PO, choose **Phone scans**, and scan its QR with the phone. Anyone with this link can edit the order. Each new PO has its own link. Opening the scanner on the same phone resumes its latest pairing. To return to an older order after switching, scan its QR again.
+
+The desktop accepts changes while that PO is open. The phone keeps pending changes locally and retries when the desktop returns. The desktop records an operation ID alongside each applied change before sending confirmation. Adds increase the current quantity. Edits set it to the entered value, and deletes remove the row. For simultaneous edits, the desktop applies operations in arrival order. Save the PO as a draft so it can be reopened after the desktop tab closes.
+
+The published pages under `docs/` use PeerJS signaling and WebRTC data channels. The public signaling service introduces peers. Network conditions determine whether they can communicate directly. Scan sync requires no Google Sheet or Apps Script deployment. The existing store-directory import is independent.
+
+## Restricted networks
+
+Provide a TURN relay for networks that block direct WebRTC connections. Set `poIceEndpoint` in `docs/scan/peer-options.js` to an HTTPS endpoint you control. Both browsers request an RTC configuration when starting their peer. Return JSON with an `iceServers` array containing STUN and TURN entries, with short-lived TURN usernames and credentials. Configure your credential issuer for the Pages origin and your intended users, and keep the provider's master key on the server. Verify relay-only connections from your store network before rollout.
+
+## Existing phones
+
+Open **Phone scans** and scan a new QR to switch an existing phone from the sheet-backed scanner. Finish any pending scans in the old workflow before switching. The direct scanner keeps its pairing and operation queue under separate browser storage keys.
+
+## Legacy standalone Node service
 
 This Node service hosts the desktop PO Studio page and a small phone scanner page. The phone submits only a barcode and quantity; the desktop browser resolves the barcode against its own catalog and adds the item to the currently selected store's open PO. The server keeps pairing tokens and pending scan events in memory and expires them automatically. It does not store the product catalog, store list, or saved drafts.
 
