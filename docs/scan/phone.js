@@ -87,7 +87,7 @@ el('scanForm').onsubmit=event=>{
 };
 function saveScan(barcode,delta){
   if(!queueChange(barcode,delta))return;
-  if(editing)leave();
+  if(editing)page(true,editing);
   else {
     page(true);el('barcode').focus();showSaved();
   }
@@ -155,7 +155,13 @@ function balances(){
   for(const [code,qty] of groups)if(qty<=0)groups.delete(code);
   return groups;
 }
+function renderReview(){
+  el('reviewName').textContent=names.get(barcodeKey(editing))||'Unrecognized product';
+  el('reviewBarcode').textContent=editing;
+  el('reviewQty').textContent=balances().get(editing)||0;
+}
 function renderItems(){
+  if(editing && !el('reviewPage').hidden)renderReview();
   const groups=balances();
   const list=el('items');list.replaceChildren();
   for(const [barcode,qty] of groups){
@@ -207,13 +213,16 @@ el('selectMode').onclick=()=>{selecting=!selecting;selected.clear();renderItems(
 el('selectAll').onclick=()=>{for(const code of balances().keys())selected.add(code);renderItems();};
 el('deleteSelected').onclick=()=>removeCodes([...selected]);
 el('deleteItem').onclick=()=>{if(editing && removeCodes([editing]))leave();};
-function page(form,code=null){
+function page(form,code=null,edit=false){
   editing=form?code:null;
-  el('formPage').hidden=!form;el('listPage').hidden=form;el('back').hidden=!form;
+  const review=Boolean(form && code && !edit);
+  el('reviewPage').hidden=!review;
+  el('formPage').hidden=!form || review;el('listPage').hidden=form;el('back').hidden=!form;
+  if(review){renderReview();message('');return;}
   if(form){
-    el('scanForm').reset();el('formTitle').textContent=editing?'Edit item':'Add item';
+    el('scanForm').reset();el('formTitle').textContent=editing?(names.get(barcodeKey(code))||'Edit quantity'):'Add item';
     el('barcode').readOnly=Boolean(editing);el('cameraBtn').hidden=Boolean(editing);
-    el('deleteItem').hidden=!editing;
+
     if(editing){el('barcode').value=editing;el('qty').value=balances().get(editing);}
     updateQuantityButtons();message(paired?'':pairingHint);
   }else{stopCamera();renderItems();}
@@ -221,7 +230,12 @@ function page(form,code=null){
 function openForm(code=null){page(true,code);history.pushState({scanForm:true,code},'');}
 function leave(){if(history.state?.scanForm)history.back();else page(false);}
 el('newItem').onclick=()=>openForm();
-el('cancel').onclick=leave;el('back').onclick=leave;
+function backFromItem(){
+  if(editing && !el('formPage').hidden)page(true,editing);
+  else leave();
+}
+el('editItem').onclick=()=>{page(true,editing,true);el('qty').focus();el('qty').select();};
+el('cancel').onclick=backFromItem;el('back').onclick=backFromItem;
 window.addEventListener('popstate',()=>page(Boolean(history.state?.scanForm),history.state?.code));
 const quantity=el('qty');
 function updateQuantityButtons(){
@@ -259,7 +273,11 @@ async function startCamera(){
     el('torch').setAttribute('aria-pressed','false');
     const devices=await navigator.mediaDevices.enumerateDevices();
     el('flip').hidden=devices.filter(d=>d.kind==='videoinput').length<2;
-  }catch{await stopCamera();message('Camera unavailable. Allow camera access or type the barcode.');}
+  }catch(error){
+    await stopCamera();
+    const denied=/denied|notallowed|permission/i.test(String(error));
+    message(denied?'Camera access is blocked. Allow camera access for this site, then tap Scan again.':'Could not open the camera. Close other camera apps and tap Scan again.');
+  }
 }
 el('cameraBtn').onclick=startCamera;
 el('closeCamera').onclick=stopCamera;
