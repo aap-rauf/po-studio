@@ -3,7 +3,13 @@ const message = text => el('status').textContent=text;
 const params = new URLSearchParams(location.hash.slice(1));
 const deviceKey='po-direct-device';
 const device=params.has('room') ? Object.fromEntries(params) : JSON.parse(localStorage.getItem(deviceKey)||'null');
-const pairingHint='Open Phone scans on the desktop and scan the QR for this PO.';
+const pairingHint='Open Phone scans on your desktop, then tap Scan desktop QR here.';
+function validPairing(value){
+  return /^po-[a-f0-9-]{36}$/.test(value?.room) && Boolean(value.key && value.store);
+}
+window.addEventListener('hashchange',()=>{
+  if(validPairing(Object.fromEntries(new URLSearchParams(location.hash.slice(1)))))location.reload();
+});
 const stateKey='po-direct-order-'+device?.room;
 let state=JSON.parse(localStorage.getItem(stateKey)||'{"rows":[],"pending":[]}');
 let startingPeer=false, paired=false, peer, link, ready=false, inflight='', lastSend=0;
@@ -17,7 +23,8 @@ function updateSyncState() {
   const indicator=el('syncState');
   indicator.dataset.state=label;indicator.title=label;el('syncLabel').textContent=label;
   el('pending').textContent=count && !ready?count+' pending on this phone':'';
-  el('retry').hidden=!count;
+  el('retry').hidden=!paired || (ready && !count);
+  el('retry').textContent=ready?'Retry pending scans':'Reconnect to desktop';
 }
 function flush(){
   if(!ready || !link?.open || inflight || !state.pending.length)return;
@@ -37,8 +44,14 @@ async function connect(){
   try{peer=new Peer(await poPeerOptions());}
   catch(error){message(error.message);return;}
   finally{startingPeer=false;}
-  peer.on('open',dial);
-  peer.on('error',()=>{if(!ready)disconnect();});
+  const current=peer;
+  current.on('open',()=>{if(peer===current)dial();});
+  current.on('error',error=>{
+    if(peer!==current || ready)return;
+    disconnect();
+    message(error.type==='peer-unavailable'?'The paired PO is unavailable. Open that PO on the desktop.':
+      'Connection interrupted. Check internet access on both devices, then tap Reconnect to desktop.');
+  });
 }
 function disconnect(){
   const old=link;link=null;ready=false;inflight='';old?.close();updateSyncState();
@@ -48,7 +61,7 @@ function dial(){
   const c=link=peer.connect(device.room,{reliable:true,metadata:{key:device.key}});
   const timeout=setTimeout(()=>{
     if(link!==c || ready)return;
-    disconnect();message('Could not reach the desktop. Keep this PO open and check the network.');
+    disconnect();message('Could not connect across these networks. Keep the paired PO open. If this continues, the connection may need a TURN relay.');
   },18000);
   c.on('open',()=>c.send({type:'hello',pending:state.pending.map(op=>op.id)}));
   c.on('close',()=>{clearTimeout(timeout);if(link===c)disconnect();});
@@ -75,16 +88,31 @@ function dial(){
   });
 }
 function init(){
-  if(!/^po-[a-f0-9-]{36}$/.test(device?.room)||!device.key||!device.store){message(pairingHint);return;}
+  if(!validPairing(device)){
+    el('pairScanner').hidden=false;el('newItem').hidden=true;el('empty').hidden=true;
+    message(pairingHint);return;
+  }
   localStorage.setItem(deviceKey,JSON.stringify(device));
   history.replaceState(null,'',location.pathname);
   paired=true;el('store').textContent=device.name;el('newItem').disabled=false;
   for(const row of state.rows)if(row.name)names.set(barcodeKey(row.code),row.name);
   renderItems();loadNames();connect();
 }
-el('retry').onclick=()=>{if(ready)flush();else connect();};
-window.addEventListener('online',connect);
+function reconnect(){
+  if(!paired || startingPeer)return;
+  disconnect();
+  const old=peer;peer=null;old?.destroy();
+  connect();
+}
+el('retry').onclick=()=>{if(ready && !inflight)flush();else reconnect();};
+window.addEventListener('online',reconnect);
 window.addEventListener('offline',disconnect);
+let hiddenAt=0;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)hiddenAt=Date.now();
+  else if(!ready || (hiddenAt && Date.now()-hiddenAt>5000))reconnect();
+});
+window.addEventListener('pageshow',event=>{if(event.persisted)reconnect();});
 setInterval(()=>{if(inflight && Date.now()-lastSend>15000)disconnect();connect();},5000);
 
 el('scanForm').onsubmit=event=>{
@@ -282,6 +310,7 @@ async function stopCamera(){
   try{await starting;if(current.isScanning)await current.stop();current.clear();}catch{}
   finally{el('cameraBtn').disabled=false;}
 }
+let pairingCamera=false;
 async function startCamera(){
   if(reader)return;
   viewer.showModal();el('torch').hidden=true;el('flip').hidden=true;light=false;
@@ -289,6 +318,13 @@ async function startCamera(){
     const current=reader=new Html5Qrcode('camera');
     starting=current.start({facingMode:facing},{fps:10},async code=>{
       if(reader!==current)return;
+      if(pairingCamera){
+        let url;
+        try{url=new URL(code);}catch{return;}
+        if(url.origin!==location.origin || url.pathname!==new URL('./',location.href).pathname ||
+           !validPairing(Object.fromEntries(new URLSearchParams(url.hash.slice(1)))))return;
+        await stopCamera();location.assign(url.href);return;
+      }
       el('barcode').value=code;await stopCamera();quantity.focus();quantity.select();
     });
     await starting;
@@ -304,7 +340,8 @@ async function startCamera(){
     message(denied?'Camera access is blocked. Allow camera access for this site, then tap Scan again.':'Could not open the camera. Close other camera apps and tap Scan again.');
   }
 }
-el('cameraBtn').onclick=startCamera;
+el('pairScanner').onclick=()=>{pairingCamera=true;startCamera();};
+el('cameraBtn').onclick=()=>{pairingCamera=false;startCamera();};
 el('closeCamera').onclick=stopCamera;
 viewer.addEventListener('cancel',e=>{e.preventDefault();stopCamera();});
 el('flip').onclick=async()=>{await stopCamera();facing=facing==='environment'?'user':'environment';await startCamera();};
