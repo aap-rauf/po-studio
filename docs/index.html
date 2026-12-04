@@ -186,17 +186,43 @@
       function dirtyState(){savePairedOrder();resetDraftFeedback();}
       function escapeText(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
       let phoneSession = null;
+      let createOrder = null;
+      const draftEdits = new Map();
+      function currentOrder(){
+        return {phoneSession,orderId,storeId,storeName,currentCompanyName,currentNotes,items,
+          barcode:$('scanInput').value,quantity:$('scanQuantity').value};
+      }
+      function displayOrder(order){
+        ({phoneSession,orderId,storeId,storeName,currentCompanyName,currentNotes,items}=order);
+        $('storeSearch').value=storeName;
+        $('scanInput').value=order.barcode||'';
+        $('scanQuantity').value=order.quantity||'1';
+        buildInventory();
+        render();
+        resetDraftFeedback();
+        showBuilder();
+        savePairedOrder();
+      }
+      function openCreateOrder(){
+        if(!createOrder){showBuilder();return}
+        draftEdits.set(orderId,currentOrder());
+        const order=createOrder;
+        createOrder=null;
+        displayOrder(order);
+      }
       const snapshotKey='po-studio-paired-tab';
       function savePairedOrder(){
         try{
-          if(phoneSession?.store!==storeId || !phoneSession) sessionStorage.removeItem(snapshotKey);
-          else sessionStorage.setItem(snapshotKey,JSON.stringify({phoneSession,orderId,storeId,storeName,items,currentCompanyName,currentNotes}));
+          if(!phoneSession && !createOrder?.phoneSession) sessionStorage.removeItem(snapshotKey);
+          else sessionStorage.setItem(snapshotKey,JSON.stringify({...currentOrder(),createOrder}));
         }catch{toast('Could not keep the paired order for reload. Save it as a draft.');}
       }
       function restorePairedOrder(){
         let data;
         try{data=JSON.parse(sessionStorage.getItem(snapshotKey));}catch{}
-        if(!data?.phoneSession || data.phoneSession.store!==data.storeId || !Array.isArray(data.items))return false;
+        if(!data || !(data.phoneSession?.store===data.storeId || data.createOrder?.phoneSession) || !Array.isArray(data.items))return false;
+        createOrder=data.createOrder||null;
+        if(createOrder)showBuilder();
         ({phoneSession,orderId,storeId,storeName,items,currentCompanyName,currentNotes}=data);
         $('storeSearch').value=storeName;buildInventory();return true;
       }
@@ -326,14 +352,30 @@
       function drafts(){try{return JSON.parse(localStorage.getItem('po-studio-drafts')||'[]')}catch{return []}}
       function openSaveDialog(){if(!storeId){toast('Select a store before saving');return}$('saveCompanyName').value=currentCompanyName;$('saveNotes').value=currentNotes;$('saveDialog').showModal();$('saveCompanyName').focus()}
       function saveDraft(event){event.preventDefault();if(!storeId){toast('Select a store before saving');$('saveDialog').close();return}const company=$('saveCompanyName').value.trim(),notes=$('saveNotes').value.trim();if(!company){toast('Enter a company name');$('saveCompanyName').focus();return}const d={id:orderId,phoneSession,updatedAt:new Date().toISOString(),storeId,companyName:company,notes,items};const all=drafts(),i=all.findIndex(x=>x.id===d.id);if(i>=0)all[i]=d;else all.unshift(d);try{localStorage.setItem('po-studio-drafts',JSON.stringify(all));currentCompanyName=company;currentNotes=notes;$('saveDialog').close();confirmDraftSaved();renderDrafts();toast('Draft saved in this browser')}catch{toast('Could not save draft in this browser')}}
-      function showBuilder(){$('sheetOpen').hidden=false;$('builder').style.display='grid';$('itemsCard').style.display='block';$('savedView').classList.remove('visible');$('adminView').classList.remove('visible');$('app').classList.remove('admin-active');$('viewTitle').textContent='Create PO';$('createTab').classList.add('active');$('draftsTab').classList.remove('active');$('manageStores').classList.remove('active');$('adminAddProduct').classList.remove('active')}
+      function showBuilder(){$('sheetOpen').hidden=false;$('builder').style.display='grid';$('itemsCard').style.display='block';$('savedView').classList.remove('visible');$('adminView').classList.remove('visible');$('app').classList.remove('admin-active');$('viewTitle').textContent=createOrder?'Edit draft':'Create PO';$('createTab').classList.toggle('active',!createOrder);$('draftsTab').classList.toggle('active',!!createOrder);$('manageStores').classList.remove('active');$('adminAddProduct').classList.remove('active')}
       function showDrafts(){$('sheetOpen').hidden=true;void stopPhonePairing();$('builder').style.display='none';$('itemsCard').style.display='none';$('savedView').classList.add('visible');$('adminView').classList.remove('visible');$('app').classList.remove('admin-active');$('viewTitle').textContent='Saved drafts';$('createTab').classList.remove('active');$('draftsTab').classList.add('active');$('manageStores').classList.remove('active');$('adminAddProduct').classList.remove('active');renderDrafts()}
-      function renderDrafts(){const all=drafts(),list=$('draftList');$('draftCount').textContent=all.length;list.replaceChildren();if(!all.length){const e=document.createElement('div');e.className='empty-state';e.innerHTML='<strong>No saved drafts yet</strong>Save a store purchase order to keep it in this browser.';list.appendChild(e);return}for(const d of all){const s=STORES.find(x=>x.id===d.storeId),storeLabel=s?.name||'Unknown store';const row=document.createElement('div');row.className='draft-row';const sym=document.createElement('div');sym.className='draft-symbol';sym.textContent='PO';const info=document.createElement('div');info.className='draft-info';const title=document.createElement('strong');title.textContent=d.companyName||storeLabel;const detail=document.createElement('span');detail.textContent=`${storeLabel} · ${d.id} · ${d.items.length} SKUs · Updated ${new Intl.DateTimeFormat(undefined,{dateStyle:'medium'}).format(new Date(d.updatedAt))}`;info.append(title,detail);if(d.notes){const note=document.createElement('span');note.className='draft-note';note.textContent=d.notes;note.title=d.notes;info.append(note)}const open=document.createElement('button');open.type='button';open.className='draft-open';open.setAttribute('aria-label',`Open purchase order for ${d.companyName||storeLabel}`);open.append(sym,info);open.addEventListener('click',()=>loadDraft(d));const actions=document.createElement('div');actions.className='draft-buttons';const del=document.createElement('button');del.className='btn draft-delete';del.textContent='Delete';del.addEventListener('click',()=>{localStorage.setItem('po-studio-drafts',JSON.stringify(drafts().filter(x=>x.id!==d.id)));renderDrafts()});actions.append(del);row.append(open,actions);list.appendChild(row)}}
-      function loadDraft(d){phoneSession=d.phoneSession||null;orderId=d.id;storeId=d.storeId;if(storeId)try{localStorage.setItem("po-studio-last-store-id",storeId)}catch{};storeName=STORES.find(x=>x.id===storeId)?.name||'';currentCompanyName=d.companyName||'';currentNotes=d.notes||'';items=JSON.parse(JSON.stringify(d.items||[]));$('storeSearch').value=storeName;render();resetDraftFeedback();showBuilder()}
-      function newPO(){if(items.length&&!confirm('Start a new PO? Current order items will be cleared.'))return;void stopPhonePairing();items=[];currentCompanyName='';currentNotes='';$('storeSearch').value=storeName;setOrderId();render();dirtyState();showBuilder()}
+      function renderDrafts(){const all=drafts(),list=$('draftList');$('draftCount').textContent=all.length;list.replaceChildren();if(!all.length){const e=document.createElement('div');e.className='empty-state';e.innerHTML='<strong>No saved drafts yet</strong>Save a store purchase order to keep it in this browser.';list.appendChild(e);return}for(const d of all){const s=STORES.find(x=>x.id===d.storeId),storeLabel=s?.name||'Unknown store';const row=document.createElement('div');row.className='draft-row';const sym=document.createElement('div');sym.className='draft-symbol';sym.textContent='PO';const info=document.createElement('div');info.className='draft-info';const title=document.createElement('strong');title.textContent=d.companyName||storeLabel;const detail=document.createElement('span');detail.textContent=`${storeLabel} · ${d.id} · ${d.items.length} SKUs · Updated ${new Intl.DateTimeFormat(undefined,{dateStyle:'medium'}).format(new Date(d.updatedAt))}`;info.append(title,detail);if(d.notes){const note=document.createElement('span');note.className='draft-note';note.textContent=d.notes;note.title=d.notes;info.append(note)}const open=document.createElement('button');open.type='button';open.className='draft-open';open.setAttribute('aria-label',`Open purchase order for ${d.companyName||storeLabel}`);open.append(sym,info);open.addEventListener('click',()=>loadDraft(d));const actions=document.createElement('div');actions.className='draft-buttons';const del=document.createElement('button');del.className='btn draft-delete';del.textContent='Delete';del.addEventListener('click',()=>{localStorage.setItem('po-studio-drafts',JSON.stringify(drafts().filter(x=>x.id!==d.id)));if(createOrder && orderId===d.id){openCreateOrder();showDrafts()}draftEdits.delete(d.id);renderDrafts()});actions.append(del);row.append(open,actions);list.appendChild(row)}}
+      function loadDraft(d){
+        if(createOrder && orderId===d.id){showBuilder();return}
+        if(createOrder)draftEdits.set(orderId,currentOrder());
+        else{
+          createOrder=currentOrder();
+          if(orderId===d.id){
+            draftEdits.set(orderId,createOrder);
+            createOrder={...createOrder,orderId:'PO-'+crypto.randomUUID(),phoneSession:null,items:[],
+              currentCompanyName:'',currentNotes:'',barcode:'',quantity:'1'};
+          }
+        }
+        displayOrder(draftEdits.get(d.id)||{
+          orderId:d.id,phoneSession:d.phoneSession||null,storeId:d.storeId,
+          storeName:STORES.find(s=>s.id===d.storeId)?.name||'',
+          currentCompanyName:d.companyName||'',currentNotes:d.notes||'',items:structuredClone(d.items||[])
+        });
+      }
+      function newPO(){if((createOrder?.items||items).length&&!confirm('Start a new PO? Current order items will be cleared.'))return;openCreateOrder();void stopPhonePairing();items=[];currentCompanyName='';currentNotes='';$('storeSearch').value=storeName;setOrderId();render();dirtyState();showBuilder()}
       function exportCSV(){if(!storeId){toast('Select a store before downloading');return}if(!items.length){toast('Scan at least one product before downloading');return}const rows=items.map(it=>[it.sku,storeId,storeName,it.category,it.product,it.recommended,it.modifiedStock,it.reason||'',readDate(it.expectedDate)]);const csv=[HEADERS,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a'),now=new Date(),pad=n=>String(n).padStart(2,'0'),timestamp=`${pad(now.getDate())}-${pad(now.getMonth()+1)}-${String(now.getFullYear()).slice(-2)}_${pad(now.getHours())}.${pad(now.getMinutes())}`;a.href=url;a.download=`PO--${timestamp}.csv`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);toast('Stock update CSV downloaded')}
       $('storeSearch').addEventListener('focus',()=>{if(storeName)$('storeSearch').select();openStoreList('')});$('storeSearch').addEventListener('input',e=>openStoreList(e.target.value));$('storeSearch').addEventListener('keydown',e=>{if(e.key==='Escape'){closeStoreList();$('storeSearch').value=storeName;return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if($('storeList').hidden)openStoreList($('storeSearch').value);if(storeResults.length){const delta=e.key==='ArrowDown'?1:-1;activeStoreIndex=Math.max(0,Math.min(activeStoreIndex+delta,storeResults.length-1));$('storeList').querySelectorAll('.store-option').forEach((b,i)=>{b.classList.toggle('active',i===activeStoreIndex);b.setAttribute('aria-selected',String(i===activeStoreIndex))});$('storeList').querySelectorAll('.store-option')[activeStoreIndex]?.scrollIntoView({block:'nearest'})}}if(e.key==='Enter'){e.preventDefault();if(storeResults[activeStoreIndex])chooseStore(storeResults[activeStoreIndex])}});document.addEventListener('click',e=>{if(!$('storeControl').contains(e.target)){closeStoreList();if(storeId)$('storeSearch').value=storeName}});
-      $('lookupBtn').addEventListener('click',()=>addScanned($('scanInput').value));$('scanInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addScanned(e.currentTarget.value)}});$('scanQuantity').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addScanned($('scanInput').value)}});$('pairPhoneBtn').addEventListener('click',openPhonePairing);$('stopPhonePairingBtn').addEventListener('click',stopPhonePairing);$('phonePairDialog').addEventListener('cancel',event=>{event.preventDefault();void stopPhonePairing()});$('saveBtn').addEventListener('click',openSaveDialog);$('saveForm').addEventListener('submit',saveDraft);$('cancelSave').addEventListener('click',()=>$('saveDialog').close());$('exportBtn').addEventListener('click',exportCSV);$('createTab').addEventListener('click',showBuilder);$('newOrderBtn').addEventListener('click',newPO);$('draftsTab').addEventListener('click',showDrafts);$('clearItems').addEventListener('click',()=>{if(items.length&&!confirm('Clear all scanned items from this PO?'))return;items=[];render();dirtyState()});
+      $('lookupBtn').addEventListener('click',()=>addScanned($('scanInput').value));$('scanInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addScanned(e.currentTarget.value)}});$('scanQuantity').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addScanned($('scanInput').value)}});$('pairPhoneBtn').addEventListener('click',openPhonePairing);$('stopPhonePairingBtn').addEventListener('click',stopPhonePairing);$('phonePairDialog').addEventListener('cancel',event=>{event.preventDefault();void stopPhonePairing()});$('saveBtn').addEventListener('click',openSaveDialog);$('saveForm').addEventListener('submit',saveDraft);$('cancelSave').addEventListener('click',()=>$('saveDialog').close());$('exportBtn').addEventListener('click',exportCSV);$('createTab').addEventListener('click',openCreateOrder);$('newOrderBtn').addEventListener('click',newPO);$('draftsTab').addEventListener('click',showDrafts);$('clearItems').addEventListener('click',()=>{if(items.length&&!confirm('Clear all scanned items from this PO?'))return;items=[];render();dirtyState()});
       $('sidebarToggle').addEventListener('click',()=>setSidebarOpen(!$('app').classList.contains('sidebar-open')));$('sidebarBackdrop').addEventListener('click',()=>setSidebarOpen(false));$('workspaceNav').addEventListener('click',e=>{const button=e.target.closest('button');if(button&&button.id!=='adminAddProduct')setSidebarOpen(false)});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('app').classList.contains('sidebar-open'))setSidebarOpen(false)});$('adminAddProduct').addEventListener('click',()=>showAdminPage('products'));$('manageStores').addEventListener('click',()=>showAdminPage('stores'));$('toggleStoresBtn').addEventListener('click',()=>toggleAdminPanel('adminStoresContent','toggleStoresBtn'));$('toggleInventoryBtn').addEventListener('click',()=>toggleAdminPanel('adminInventoryContent','toggleInventoryBtn'));$('addProductBtn').addEventListener('click',()=>openProductDialog());$('productForm').addEventListener('submit',saveProduct);$('adminInventorySearch').addEventListener('input',renderAdminInventory);const importDialog = $('csvImportDialog');
       const dropZone = $('csvDropZone');
       const picker = $('csvPicker');
