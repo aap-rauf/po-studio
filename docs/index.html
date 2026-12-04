@@ -136,6 +136,17 @@
     </form></dialog>
   <dialog class="admin-dialog" id="productDialog"><form class="admin-form" id="productForm"><h2 id="productDialogTitle">Add product</h2><p>Products need a barcode, SKU, and product name. Category is optional.</p><div class="admin-form-grid"><div class="admin-field"><label for="adminBarcode">Barcode(s)</label><input id="adminBarcode" required></div><div class="admin-field"><label for="adminSku">SKU</label><input id="adminSku" required></div></div><div class="admin-field"><label for="adminProductName">Product name</label><input id="adminProductName" required></div><div class="admin-field"><label for="adminCategory">Category</label><input id="adminCategory"></div><input id="adminProductIndex" type="hidden"><div class="admin-actions"><button class="btn" type="button" data-close="productDialog">Cancel</button><button class="btn primary" type="submit">Save product</button></div></form></dialog>
   <dialog class="admin-dialog phone-pair-dialog" id="phonePairDialog" aria-labelledby="phonePairTitle"><div class="phone-pair-content"><h2 id="phonePairTitle">Pair a phone</h2><p>Scans will be added to the open PO for <strong id="phonePairStore"></strong>.</p><div class="phone-pair-qr" id="phonePairQr" aria-label="Temporary phone pairing QR code"></div><p id="phonePairStatus" aria-live="polite">Preparing a secure pairing link…</p><a class="phone-pair-link" id="phonePairLink" href="#" target="_blank" rel="noreferrer" hidden></a><div class="admin-actions"><button class="btn" id="stopPhonePairingBtn" type="button">Stop pairing</button></div></div></dialog>
+<dialog class="save-dialog" id="repeatScan" aria-labelledby="repeatScanTitle" aria-describedby="repeatProduct repeatTotals">
+  <form class="save-form" method="dialog">
+    <h2 id="repeatScanTitle">Add this item again?</h2>
+    <strong id="repeatProduct"></strong>
+    <p id="repeatTotals"></p>
+    <div class="save-actions">
+      <button type="submit" value="keep" class="btn" autofocus>Keep quantity</button>
+      <button type="submit" value="add" class="btn primary" id="repeatAdd"></button>
+    </div>
+  </form>
+</dialog>
 <dialog class="save-dialog" id="saveDialog" aria-labelledby="saveDialogTitle"><form class="save-form" id="saveForm"><div><h2 id="saveDialogTitle">Save purchase order</h2><p>Add the company name and any notes for this order.</p></div><label for="saveCompanyName">Company name</label><input id="saveCompanyName" name="companyName" type="text" maxlength="120" autocomplete="organization" required><label for="saveNotes">Notes <span>(optional)</span></label><textarea id="saveNotes" name="notes" maxlength="1000"></textarea><div class="save-actions"><button class="btn" id="cancelSave" type="button">Cancel</button><button class="btn primary" type="submit">Save</button></div></form></dialog>
   <dialog id="csvImportDialog" class="admin-dialog" aria-labelledby="csvImportTitle">
   <div class="admin-form">
@@ -346,7 +357,35 @@
         updateSummary()
       }
       function updateSummary(){const units=items.reduce((sum,item)=>sum+(Number(item.modifiedStock)||0),0);$('summaryUnits').textContent=units.toLocaleString();$('summarySkus').textContent=items.length}
-      function addScanned(raw,quantityOverride){const code=String(raw||'').trim();if(!code)return false;if(!storeId){toast('Select a store first');$('storeSearch').focus();return false}const amount=quantityOverride===undefined?Number($('scanQuantity').value):Number(quantityOverride);if(!Number.isSafeInteger(amount)||amount<1){toast('Enter a whole quantity of at least 1');$('scanQuantity').focus();return false}const product=inventoryByBarcode[normalizeBarcode(code)];if(!product){toast(inventoryHeaders.length?'Barcode '+code+' not found. Enter a product barcode; quantity is separate.':'Load a product catalog with a barcode-to-SKU mapping');return false}if(product.ambiguous){toast('This barcode matches multiple SKUs. Check the inventory list.');return false}const existing=items.find(x=>x.sku===product.sku);if(existing)existing.modifiedStock=(Number(existing.modifiedStock)||0)+amount;else items.push({barcode:product.barcode,sku:product.sku,product:product.product,category:product.category,recommended:product.recommended,modifiedStock:amount,reason:'',expectedDate:''});$('scanInput').value='';$('scanQuantity').value='1';render();dirtyState();if(quantityOverride===undefined)$('scanInput').focus();toast(product.product+' · +'+amount+' · Total '+(existing ? existing.modifiedStock : amount));return true}
+      function addScanned(raw,quantityOverride){const code=String(raw||'').trim();if(!code)return false;if(!storeId){toast('Select a store first');$('storeSearch').focus();return false}const amount=quantityOverride===undefined?Number($('scanQuantity').value):Number(quantityOverride);if(!Number.isSafeInteger(amount)||amount<1){toast('Enter a whole quantity of at least 1');$('scanQuantity').focus();return false}const product=inventoryByBarcode[normalizeBarcode(code)];if(!product){toast(inventoryHeaders.length?'Barcode '+code+' not found. Enter a product barcode; quantity is separate.':'Load a product catalog with a barcode-to-SKU mapping');return false}if(product.ambiguous){toast('This barcode matches multiple SKUs. Check the inventory list.');return false}const existing=items.find(x=>x.sku===product.sku);
+        const manual=quantityOverride===undefined;
+        if(manual && existing){
+          const dialog=$('repeatScan');
+          if(dialog.open)return false;
+          const orderItems=items;
+          let current;
+          function showTotals(){
+            current=Number(existing.modifiedStock)||0;
+            $('repeatTotals').textContent='In order: '+current+' · Adding: '+amount+' · New total: '+(current+amount);
+          }
+          $('repeatProduct').textContent=product.product;
+          $('repeatAdd').textContent='Add '+amount+(amount===1?' unit':' units');
+          showTotals();
+          dialog.querySelector('form').onsubmit=event=>{
+            event.preventDefault();
+            if(event.submitter?.value==='add' && items===orderItems && items.includes(existing)){
+              if((Number(existing.modifiedStock)||0)!==current){showTotals();return}
+              dialog.close();
+              applyScan(product,existing,amount,true);
+            }else{dialog.close();$('scanInput').focus();$('scanInput').select()}
+          };
+          dialog.showModal();
+          return false;
+        }
+        return applyScan(product,existing,amount,manual);
+      }
+      function applyScan(product,existing,amount,manual){
+        if(existing)existing.modifiedStock=(Number(existing.modifiedStock)||0)+amount;else items.push({barcode:product.barcode,sku:product.sku,product:product.product,category:product.category,recommended:product.recommended,modifiedStock:amount,reason:'',expectedDate:''});$('scanInput').value='';$('scanQuantity').value='1';render();dirtyState();if(manual)$('scanInput').focus();toast(product.product+' · +'+amount+' · Total '+(existing ? existing.modifiedStock : amount));return true}
       async function openPhonePairing(){if(location.protocol!=='https:'){toast('Open the hosted HTTPS PO Studio page to pair a phone');return}if(!storeId){toast('Select a store before pairing a phone');$('storeSearch').focus();return}await stopPhonePairing();$('phonePairStore').textContent=storeName;$('phonePairQr').replaceChildren();$('phonePairLink').hidden=true;$('phonePairStatus').textContent='Creating a temporary secure link…';$('phonePairDialog').showModal();try{const response=await fetch('/api/pairs',{method:'POST'}),body=await response.json();if(!response.ok)throw new Error(body.error||'Could not create a pairing link');phonePair={id:body.pairId,key:body.desktopKey};const link=$('phonePairLink');link.href=body.mobileUrl;link.textContent=body.mobileUrl;link.hidden=false;let qrReady=false;try{const qrResponse=await fetch('/api/pairs/'+encodeURIComponent(phonePair.id)+'/qr?key='+encodeURIComponent(phonePair.key));if(!qrResponse.ok)throw new Error('Could not generate QR');const qrBlob=await qrResponse.blob();phoneQrObjectUrl=URL.createObjectURL(qrBlob);const qrImage=document.createElement('img');qrImage.alt='Phone pairing QR';qrImage.width=210;qrImage.height=210;qrImage.src=phoneQrObjectUrl;$('phonePairQr').replaceChildren(qrImage);qrReady=true}catch{}$('phonePairStatus').textContent=qrReady?'Waiting for the phone to scan this QR code…':'QR rendering is unavailable. Open the secure link shown below on your phone.';phoneEvents=new EventSource('/api/pairs/'+encodeURIComponent(phonePair.id)+'/events?key='+encodeURIComponent(phonePair.key));phoneEvents.addEventListener('status',event=>{const data=JSON.parse(event.data);if(data.phoneConnected)$('phonePairStatus').textContent='Phone connected. Scan a product barcode.'});phoneEvents.addEventListener('phone-connected',()=>$('phonePairStatus').textContent='Phone connected. Scan a product barcode.');phoneEvents.addEventListener('scan',event=>{const data=JSON.parse(event.data);if(addScanned(data.barcode,data.quantity))$('phonePairStatus').textContent='Scan received · '+data.quantity+' units · '+data.barcode});phoneEvents.addEventListener('closed',()=>{$('phonePairStatus').textContent='Pairing was closed.';phoneEvents.close();phoneEvents=null;phonePair=null});phoneEvents.onerror=()=>{if(phonePair)$('phonePairStatus').textContent='Connection interrupted. Reconnecting…'}}catch(error){$('phonePairStatus').textContent=error.message;toast(error.message)}}
       async function stopPhonePairing(){const pair=phonePair;phonePair=null;if(phoneEvents){phoneEvents.close();phoneEvents=null}if(phoneQrObjectUrl){URL.revokeObjectURL(phoneQrObjectUrl);phoneQrObjectUrl=null}if($('phonePairDialog').open)$('phonePairDialog').close();if(pair){try{await fetch('/api/pairs/'+encodeURIComponent(pair.id)+'/close?key='+encodeURIComponent(pair.key),{method:'POST'})}catch{}}}
       function drafts(){try{return JSON.parse(localStorage.getItem('po-studio-drafts')||'[]')}catch{return []}}
