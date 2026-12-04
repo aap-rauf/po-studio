@@ -18,7 +18,7 @@
 
 #duplicateScan{width:min(90vw,24rem);padding:20px;border:1px solid #ccd9d1;border-radius:12px;color:#173b31}#duplicateScan::backdrop{background:#102b2370}#duplicateScan p{overflow-wrap:anywhere}#duplicateScan form{display:flex;justify-content:flex-end;border:0;padding:0}#duplicateScan [value="add"]{background:#195944;color:white}
 
-body{background:#f4f5f4;color:#23362c}.bar{padding:16px 20px}.bar h1{font-weight:600}.bar small{font-weight:500}
+body{background:#f4f5f4;color:#23362c}.bar{padding:16px}.bar h1{font-weight:600}.bar small{font-weight:500}
 main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-variant-numeric:tabular-nums}
 #items:not(:empty){border:1px solid #d9e1dc;border-radius:12px;overflow:hidden;background:white}
 #items li{margin:0;border:0;border-radius:0}#items li+li{border-top:1px solid #e2e7e4}
@@ -58,6 +58,7 @@ main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-vari
 @keyframes phone-sync{to{transform:rotate(360deg)}}
 .reviewFacts{background:white;border:1px solid #dae4dd;border-radius:12px;padding:20px;gap:20px}
 #reviewName{font-weight:600}
+#reviewBarcode{font:1rem/1.4 ui-monospace,monospace;font-variant-numeric:tabular-nums}
 #scanForm #formTitle{margin:0;overflow-wrap:anywhere}
 
-header .selection{max-width:36rem;margin:0 auto;padding:0 20px 12px;align-items:center}
+header .selection{max-width:36rem;margin:0 auto;padding:0 16px 12px;align-items:center}
