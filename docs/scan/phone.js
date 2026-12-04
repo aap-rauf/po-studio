@@ -211,6 +211,8 @@ function page(form,code=null,edit=false){
   if(form && selecting){selecting=false;selected.clear();renderItems();}
   editing=form?code:null;
   const review=Boolean(form && code && !edit);
+  el('deleteItem').hidden=!review;
+  el('scanSummary').hidden=form;
   el('reviewPage').hidden=!review;
   el('formPage').hidden=!form || review;el('listPage').hidden=form;el('back').hidden=!form;
   if(review){renderReview();message('');return;}

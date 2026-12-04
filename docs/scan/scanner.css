@@ -40,9 +40,9 @@ main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-vari
 #scanForm .field input:focus-visible{outline:0}
 #scanForm footer button{min-height:48px}
 
-.reviewHead{display:flex;justify-content:flex-end}
-.reviewHead button,#editItem{display:grid;place-items:center}
-.reviewHead button{min-width:44px;padding:0;flex:none}.reviewFacts{
+
+#deleteItem,#editItem{display:grid;place-items:center}
+#deleteItem{margin-inline-start:auto;min-width:44px;padding:0;flex:none}.reviewFacts{
   display:grid;
   gap:22px;
   margin:12px 0;
