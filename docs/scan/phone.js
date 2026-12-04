@@ -74,7 +74,8 @@ el('scanForm').onsubmit=event=>{
     el('existingQty').textContent=current;
     el('extraQty').textContent='+'+qty;
     el('resultQty').textContent=current+qty;
-    dialog.querySelector('[value="add"]').textContent='Add '+qty;
+    dialog.querySelector('[value="cancel"]').textContent='Keep '+current;
+    dialog.querySelector('[value="add"]').textContent='Add '+qty+(qty===1?' unit':' units');
     dialog.querySelector('form').onsubmit=choice=>{
       choice.preventDefault();
       dialog.close();
