@@ -191,6 +191,7 @@ function renderItems(){
     count.textContent='× '+qty;button.append(detail,count);li.append(button);list.append(li);
   }
   if(!groups.size){selecting=false;selected.clear();}
+  el('storeHeader').hidden=selecting;
   el('selectionBar').hidden=!selecting;el('selectMode').hidden=!selecting;
   el('selectAll').hidden=!selecting;el('deleteSelected').hidden=!selecting;
   el('deleteSelected').disabled=!selected.size;

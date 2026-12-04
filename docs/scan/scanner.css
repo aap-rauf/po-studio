@@ -61,4 +61,4 @@ main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-vari
 #reviewBarcode{font:1rem/1.4 ui-monospace,monospace;font-variant-numeric:tabular-nums}
 #scanForm #formTitle{margin:0;overflow-wrap:anywhere}
 
-header .selection{max-width:36rem;margin:0 auto;padding:0 16px 12px;align-items:center}
+header .selection{max-width:36rem;margin:0 auto;padding:16px;align-items:center}
