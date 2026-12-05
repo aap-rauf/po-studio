@@ -97,6 +97,16 @@
     .items-footer[hidden]{display:none}
     @media(max-width:560px){.scan-line{grid-template-columns:1fr 1fr}.barcode-entry{grid-column:1/-1}.scan-card{padding:16px}}
 .scan-totals{display:flex;gap:16px;align-items:baseline;font-size:13px;color:#52625a}.scan-totals span{white-space:nowrap}.scan-totals strong{margin-inline-start:4px;color:#173b31;font-variant-numeric:tabular-nums}#importProducts{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+
+#sheetInbox .admin-form { display:grid; gap:16px; padding:24px; }
+#sheetInbox h2 { margin:0; font-size:20px; line-height:1.3; }
+#sheetConnected { display:grid; gap:12px; }
+#sheetInbox p { margin:0; line-height:1.45; }
+#sheetConnected p, #sheetInbox #sheetStatus { font-size:16px; }
+#sheetQr { width:min(100%,336px); margin-inline:auto; background:white; }
+#sheetQr svg { shape-rendering:crispEdges; display:block; width:100%; height:auto; }
+#sheetInbox .pair-note { color:#52685d; font-size:14px; }
+#sheetInbox .admin-actions { margin:0; }
 </style>
 </head>
 <body>
@@ -164,14 +174,15 @@
 <dialog class="admin-dialog" id="sheetInbox" aria-labelledby="sheetTitle">
   <div class="admin-form"><h2 id="sheetTitle">Phone scans</h2>
     <section id="sheetConnected">
-      <p>Scan to pair a phone with this store. Pairing another phone disconnects the previous one.</p><div id="sheetQr" style="width:min(100%,280px);margin:auto"></div>
+      <p>Scan this code with your phone</p><div id="sheetQr"></div>
     </section>
     <p role="status" id="sheetStatus"></p>
+    <p class="pair-note">Keep this PO open while scanning. Pairing a different phone disconnects the current one.</p>
     <div class="admin-actions"><button class="btn" type="button" data-close="sheetInbox">Close</button></div>
   </div>
 </dialog>
 <script src="scan/vendor/qrcode.js"></script>
-<script src="scan/peer-options.js?v=2"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=single1"></script>
+<script src="scan/peer-options.js?v=2"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=single2"></script>
 <script>
     (async()=>{
       let STORES=[];

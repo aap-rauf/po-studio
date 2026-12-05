@@ -98,7 +98,7 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
     finally{starting=false;}
     const host=peer;
     previous = currentRows();
-    host.on('open', () => status('Ready to pair. Keep this PO open.'));
+    host.on('open', () => status('Waiting for a phone.'));
     host.on('error', error => {
       if (peer !== host) return;
       status(error.type === 'unavailable-id' ? 'This PO is open on another desktop tab.' : 'Connection interrupted. Retrying…');

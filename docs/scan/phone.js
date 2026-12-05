@@ -35,6 +35,7 @@ function persist(next) {
 function updateSyncState() {
   const count=state.pending.length;
   const label=!paired?'Unpaired':count?count+' pending':ready?'Synced':'Waiting for desktop';
+  el('pairTitle').textContent=paired?'Waiting for desktop':'Pair this phone';
   const indicator=el('syncState');
   indicator.dataset.state=label;indicator.title=label;el('syncLabel').textContent=label;
   if(paired && el('listPage') && !el('listPage').hidden)el('pairScanner').hidden=ready;
@@ -75,7 +76,7 @@ function dial(){
   const c=link=peer.connect(device.room,{reliable:true,metadata:{key:device.key,lease:device.lease}});
   const timeout=setTimeout(()=>{
     if(link!==c || ready)return;
-    disconnect();el('pairScanner').hidden=false;message('Could not connect across these networks. Keep the paired PO open. If this continues, the connection may need a TURN relay.');
+    disconnect();el('pairScanner').hidden=false;message('Still trying to connect. Check that both devices are online and the PO is open on the desktop.');
   },18000);
   c.on('open',()=>c.send({type:'hello',invite:device.invite,order:device.order,pending:state.pending.map(op=>op.id)}));
   c.on('close',()=>{clearTimeout(timeout);if(link===c)disconnect();});
@@ -117,7 +118,7 @@ function dial(){
 function init(){
   if(!validPairing(device) || !device.lease || !device.order){
     el('pairScanner').hidden=false;el('newItem').hidden=true;el('empty').hidden=true;
-    message(pairingHint);return;
+    return;
   }
   localStorage.setItem(deviceKey,JSON.stringify(device));
   history.replaceState(null,'',location.pathname);
