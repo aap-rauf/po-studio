@@ -3,7 +3,7 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
   const status = text => el('sheetStatus').textContent = text;
   let starting=false, active, peer, previous = new Map();
   const relayKey='po-desktop-metered';
-  let relay=JSON.parse(localStorage.getItem(relayKey)||'null');
+  const relay=JSON.parse(localStorage.getItem(relayKey)||'null');
   // Keep parallel PO tabs independent; the primary browser workspace survives tab closure.
   const storage = await new Promise(resolve=>{
     if(!navigator.locks){resolve(sessionStorage);return;}
@@ -114,38 +114,11 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
     url.hash=params;
     const qr = qrcode(0,'M'); qr.addData(url.href); qr.make();
     el('sheetQr').innerHTML = qr.createSvgTag({cellSize:4,margin:16,scalable:true});
-    el('sheetPhoneLink').href = url.href;
     el('sheetTitle').textContent = storeLabel();
   }
-  el('relayForm').onsubmit=async event=>{
-    event.preventDefault();
-    const button=event.submitter;
-    const user=el('relayUser').value.trim(),password=el('relayPassword').value;
-    button.disabled=true;el('relayStatus').textContent='Testing relay…';
-    let rtc,timer;
-    try{
-      rtc=new RTCPeerConnection({iceServers:[meteredRelay(user,password)],iceTransportPolicy:'relay'});
-      rtc.createDataChannel('test');
-      const offer=await rtc.createOffer();
-      await new Promise((resolve,reject)=>{
-        timer=setTimeout(()=>reject(Error('Relay test timed out. Check the credential and network.')),20000);
-        rtc.onicecandidate=e=>{
-          if(e.candidate?.type==='relay')resolve();
-          else if(!e.candidate)reject(Error('Could not reach the relay. Check the TURN username and password.'));
-        };
-        rtc.setLocalDescription(offer).catch(reject);
-      });
-      localStorage.setItem(relayKey,JSON.stringify({user,password}));
-      relay={user,password};peer?.destroy();peer=null;connections.clear();
-      el('relayForm').reset();updateQr();refresh();
-      el('relayStatus').textContent='Relay verified and saved. Your paired phone will connect automatically.';
-    }catch(error){el('relayStatus').textContent=error.message;}
-    finally{clearTimeout(timer);rtc?.close();button.disabled=false;}
-  };
   el('sheetOpen').onclick = () => {
     if (!currentStore()) { notify('Select a store before connecting a phone.'); return; }
     updateQr();
-    el('relayStatus').textContent=relay?'Relay saved on this desktop.':'';
     el('sheetInbox').showModal();
     status(connections.size?'Phone connected.':'Waiting for a phone.');
     refresh();

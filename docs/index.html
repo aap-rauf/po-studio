@@ -165,23 +165,13 @@
   <div class="admin-form"><h2 id="sheetTitle">Phone scans</h2>
     <section id="sheetConnected">
       <p>Scan once to pair a phone with this store. Paired phones follow the open PO until you change stores.</p><div id="sheetQr" style="width:min(100%,280px);margin:auto"></div>
-        <a id="sheetPhoneLink" target="_blank" rel="noopener noreferrer">Open scanner in this browser</a>
     </section>
-    <details id="relaySettings"><summary>Desktop relay setup</summary>
-      <p>Save your Metered TURN credential in this browser. The desktop uses it to offer a relay connection to paired phones.</p>
-      <form id="relayForm">
-        <label>TURN username<input id="relayUser" required maxlength="128" autocomplete="off"></label>
-        <label>TURN password<input id="relayPassword" type="password" required maxlength="256" autocomplete="off"></label>
-        <button class="btn" type="submit">Test and save relay</button>
-      </form>
-      <p id="relayStatus" role="status"></p>
-    </details>
     <p role="status" id="sheetStatus"></p>
     <div class="admin-actions"><button class="btn" type="button" data-close="sheetInbox">Close</button></div>
   </div>
 </dialog>
 <script src="scan/vendor/qrcode.js"></script>
-<script src="scan/peer-options.js?v=2"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=store1"></script>
+<script src="scan/peer-options.js?v=2"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=store2"></script>
 <script>
     (async()=>{
       let STORES=[];
