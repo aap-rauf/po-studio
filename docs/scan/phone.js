@@ -27,6 +27,7 @@ window.addEventListener('hashchange',()=>{
 });
 const stateKey='po-direct-order-'+(device?.order || device?.room);
 let state=JSON.parse(localStorage.getItem(stateKey)||'{"rows":[],"pending":[]}');
+let openingSince=0;
 let startingPeer=false, paired=false, peer, link, ready=false, inflight='', lastSend=0;
 function persist(next) {
   localStorage.setItem(stateKey,JSON.stringify(next));
@@ -50,13 +51,17 @@ function flush(){
 async function connect(){
   if(!paired || !navigator.onLine)return;
   if(peer && !peer.destroyed){
-    if(peer.disconnected)peer.reconnect();
+    if(peer.disconnected){openingSince=Date.now();peer.reconnect();}
+    else if(!peer.open && Date.now()-openingSince>=15000){
+      const stalled=peer;peer=null;stalled.destroy();
+      message('Pairing service timed out. Trying again…');
+    }
     else if(peer.open && !link)dial();
     return;
   }
   if(startingPeer)return;
   startingPeer=true;
-  try{peer=new Peer(await poPeerOptions());}
+  try{const options=await poPeerOptions();openingSince=Date.now();peer=new Peer(options);}
   catch(error){message(error.message);return;}
   finally{startingPeer=false;}
   const current=peer;

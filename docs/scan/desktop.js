@@ -2,6 +2,11 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
   const el = id => document.getElementById(id);
   const status = text => el('sheetStatus').textContent = text;
   let starting=false, active, peer, previous = new Map();
+  let openingSince=0, pairingStatus='Connecting to the pairing service…';
+  function showStatus(text) {
+    if(text)pairingStatus=text;
+    status(connections.size?'Phone connected.':pairingStatus);
+  }
   const relayKey='po-desktop-metered';
   const relay=JSON.parse(localStorage.getItem(relayKey)||'null');
   // Keep parallel PO tabs independent; the primary browser workspace survives tab closure.
@@ -84,7 +89,15 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
       savePairing();
     }
     if (peer && !peer.destroyed) {
-      if (peer.disconnected) peer.reconnect();
+      if (peer.disconnected) {
+        openingSince=Date.now();
+        peer.reconnect();
+      } else if (!peer.open && !connections.size && Date.now()-openingSince>=15000) {
+        const stalled=peer;
+        peer=null;
+        stalled.destroy();
+        showStatus('Pairing service timed out. Trying again…');
+      }
       return;
     }
     if(starting)return;
@@ -93,21 +106,28 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
     try{
       const options=await poPeerOptions(relay?.user,relay?.password);
       if(room!==getPair()?.room || (peer && !peer.destroyed))return;
+      openingSince=Date.now();
       peer=new Peer(room,options);
-    }catch(error){status(error.message);return;}
+    }catch(error){showStatus(error.message);return;}
     finally{starting=false;}
     const host=peer;
     previous = currentRows();
-    host.on('open', () => status('Waiting for a phone.'));
+    host.on('open', () => {if(peer===host)showStatus('Waiting for a phone.');});
     host.on('error', error => {
       if (peer !== host) return;
-      status(error.type === 'unavailable-id' ? 'This PO is open on another desktop tab.' : 'Connection interrupted. Retrying…');
+      const reason={
+        'unavailable-id':'The pairing service is still holding this desktop session. Retrying…',
+        'network':'Desktop lost contact with the pairing service. Retrying…',
+        'socket-error':'Desktop could not open the pairing service connection. Retrying…',
+        'webrtc':'The phone connection failed. Keep the phone scanner open while it retries.'
+      };
+      showStatus(reason[error.type] || 'Pairing service error ('+error.type+'). Retrying…');
     });
     host.on('connection', c => {
       const valid = () => host === peer && active === binding?.room &&
         c.metadata?.key === binding?.key && currentStore()===binding.store;
       if (!valid()) { c.on('open',()=>c.close()); return; }
-      c.on('close',()=>{connections.delete(c); if (!connections.size) status('Waiting for a phone.');});
+      c.on('close',()=>{connections.delete(c); if(peer===host)showStatus();});
       c.on('error',()=>{connections.delete(c);c.close();});
       c.on('data', msg => {
         if (!valid()) { c.close(); return; }
@@ -147,7 +167,7 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
     if (!currentStore()) { notify('Select a store before connecting a phone.'); return; }
     updateQr();
     el('sheetInbox').showModal();
-    status(connections.size?'Phone connected.':'Waiting for a phone.');
+    showStatus();
     refresh();
   };
 }
