@@ -164,14 +164,14 @@
 <dialog class="admin-dialog" id="sheetInbox" aria-labelledby="sheetTitle">
   <div class="admin-form"><h2 id="sheetTitle">Phone scans</h2>
     <section id="sheetConnected">
-      <p>Scan once to pair a phone with this store. Paired phones follow the open PO until you change stores.</p><div id="sheetQr" style="width:min(100%,280px);margin:auto"></div>
+      <p>Scan to pair a phone with this store. Pairing another phone disconnects the previous one.</p><div id="sheetQr" style="width:min(100%,280px);margin:auto"></div>
     </section>
     <p role="status" id="sheetStatus"></p>
     <div class="admin-actions"><button class="btn" type="button" data-close="sheetInbox">Close</button></div>
   </div>
 </dialog>
 <script src="scan/vendor/qrcode.js"></script>
-<script src="scan/peer-options.js?v=2"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=store2"></script>
+<script src="scan/peer-options.js?v=2"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=single1"></script>
 <script>
     (async()=>{
       let STORES=[];

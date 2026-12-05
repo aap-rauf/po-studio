@@ -1,6 +1,6 @@
 # Phone sync on GitHub Pages
 
-Open a PO and choose **Phone scans**. Scan the QR once for this desktop and store. Paired phones follow the active PO in that desktop tab while the store stays the same. Another phone can join by scanning the QR. Changing stores retires the old pairing, including when switching back. Pending edits stay with their original PO and resume when it is reopened and paired. Separate desktop browsers have separate pairings.
+Open a PO and choose **Phone scans**. Scan the QR once for this desktop and store. Paired phones follow the active PO in that desktop tab while the store stays the same. Scanning the current QR on another phone replaces the linked phone across this desktop browser. Changing stores retires the old pairing, including when switching back. Pending edits stay with their original PO and resume when it is reopened and paired. Separate desktop browsers have separate pairings.
 
 The desktop accepts changes while that PO is open. The phone keeps pending changes locally and retries when the desktop returns. The desktop records an operation ID alongside each applied change before sending confirmation. Adds increase the current quantity. Edits set it to the entered value, and deletes remove the row. For simultaneous edits, the desktop applies operations in arrival order. Save the PO as a draft so it can be reopened after the desktop tab closes.
 

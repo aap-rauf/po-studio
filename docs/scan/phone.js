@@ -3,6 +3,7 @@ const message = text => el('status').textContent=text;
 const params = new URLSearchParams(location.hash.slice(1));
 const deviceKey='po-direct-device';
 const device=params.has('room') ? Object.fromEntries(params) : JSON.parse(localStorage.getItem(deviceKey)||'null');
+if(params.has('room'))device.lease=crypto.randomUUID();
 const pairingHint='Open Phone scans on your desktop, then tap Scan desktop QR here.';
 function validPairing(value){
   return /^po-[a-f0-9-]{36}$/.test(value?.room) && Boolean(value.key && value.store);
@@ -56,28 +57,32 @@ function disconnect(){
 }
 function dial(){
   if(link || !peer.open)return;
-  const c=link=peer.connect(device.room,{reliable:true,metadata:{key:device.key}});
+  const c=link=peer.connect(device.room,{reliable:true,metadata:{key:device.key,lease:device.lease}});
   const timeout=setTimeout(()=>{
     if(link!==c || ready)return;
     disconnect();message('Could not connect across these networks. Keep the paired PO open. If this continues, the connection may need a TURN relay.');
   },18000);
-  c.on('open',()=>c.send({type:'hello',order:device.order,pending:state.pending.map(op=>op.id)}));
+  c.on('open',()=>c.send({type:'hello',invite:device.invite,order:device.order,pending:state.pending.map(op=>op.id)}));
   c.on('close',()=>{clearTimeout(timeout);if(link===c)disconnect();});
   c.on('error',()=>{if(link===c)disconnect();});
   c.on('data',msg=>{
     if(link!==c)return;
-    if(msg.type==='store-changed'){
-      paired=false;disconnect();localStorage.removeItem(deviceKey);page(false);el('pairScanner').hidden=false;el('newItem').hidden=true;
-      message('Store changed. Scan the new desktop QR.');return;
+    if(msg.type==='store-changed' || msg.type==='replaced'){
+      paired=false;disconnect();
+      const saved=JSON.parse(localStorage.getItem(deviceKey)||'null');
+      if(saved?.room===device.room && saved.lease===device.lease)localStorage.removeItem(deviceKey);
+      page(false);el('pairScanner').hidden=false;el('newItem').hidden=true;
+      message(msg.type==='replaced'?'Phone disconnected. Scan the current desktop QR to pair again.':'Store changed. Scan the new desktop QR.');return;
     }
     if(msg.type==='order' && device.order && /^po-[a-f0-9-]{36}$/.test(msg.order)){
-      device.order=msg.order;
+      delete device.invite;device.order=msg.order;
       localStorage.setItem(deviceKey,JSON.stringify(device));
       disconnect();location.reload();return;
     }
     if(msg.type==='issue'){inflight='';message(msg.text);return;}
     let rows, acknowledged;
     if(msg.type==='snapshot'){
+      if(device.invite){delete device.invite;localStorage.setItem(deviceKey,JSON.stringify(device));}
       rows=msg.rows;acknowledged=new Set(msg.ack);
     }else if(msg.type==='update' && ready){
       const byCode=new Map(state.rows.map(row=>[row.code,row]));

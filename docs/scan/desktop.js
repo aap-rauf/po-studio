@@ -27,6 +27,28 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
     return binding;
   }
   const connections = new Set();
+  const ownerKey='po-linked-phone';
+  const owner=()=>JSON.parse(localStorage.getItem(ownerKey)||'null');
+  const owns= (c,linked=owner())=>linked?.room===active && linked.lease===c.metadata?.lease;
+  function releaseReplacedPhones(){
+    for(const c of connections){
+      if(owns(c))continue;
+      connections.delete(c);
+      send(c,{type:'replaced'});
+      setTimeout(()=>c.close(),300);
+    }
+  }
+  window.addEventListener('storage',e=>{if(e.key===ownerKey)releaseReplacedPhones();});
+  function acceptPhone(c,msg){
+    if(owns(c))return true;
+    if(!binding?.invite || binding.invite!==msg.invite || !/^[a-f0-9-]{36}$/.test(c.metadata?.lease||''))return false;
+    binding.invite=crypto.randomUUID();
+    storage.setItem(bindingKey,JSON.stringify(binding));
+    localStorage.setItem(ownerKey,JSON.stringify({room:active,lease:c.metadata.lease}));
+    releaseReplacedPhones();
+    if(el('sheetInbox').open)updateQr();
+    return true;
+  }
   function currentRows() {
     return new Map(rows().map(row => [row.code, row]));
   }
@@ -35,6 +57,7 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
     catch { connection.close(); connections.delete(connection); }
   }
   function publish(ack, sender) {
+    releaseReplacedPhones();
     const next = currentRows(), changes = [];
     for (const [code, row] of next) {
       const old = previous.get(code);
@@ -89,6 +112,7 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
       c.on('data', msg => {
         if (!valid()) { c.close(); return; }
         if (msg?.type === 'hello') {
+          if(!acceptPhone(c,msg)){send(c,{type:'replaced'});setTimeout(()=>c.close(),300);return;}
           if(msg.order!==orderRoom){send(c,{type:'order',order:orderRoom});return;}
           publish();
           connections.add(c);
@@ -97,7 +121,7 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
           send(c,{type:'snapshot',rows:[...previous.values()],ack});
           status('Phone connected.');
         } else if (connections.has(c) && msg?.type === 'change') {
-          if(msg.order!==orderRoom)return;
+          if(!owns(c) || msg.order!==orderRoom)return;
           try { apply(msg); publish(msg.id,c); }
           catch (error) { send(c,{type:'issue',text:error.message}); }
         }
@@ -109,8 +133,11 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
   setInterval(refresh,5000);
   function updateQr() {
     const pairing = getPair(true);
+    if(!pairing.invite){
+      pairing.invite=crypto.randomUUID();storage.setItem(bindingKey,JSON.stringify(pairing));
+    }
     const url = new URL('scan/',location.href);
-    const params = new URLSearchParams({room:pairing.room,key:pairing.key,order:session(true).room,store:currentStore(),name:storeLabel()});
+    const params = new URLSearchParams({room:pairing.room,key:pairing.key,invite:pairing.invite,order:session(true).room,store:currentStore(),name:storeLabel()});
     url.hash=params;
     const qr = qrcode(0,'M'); qr.addData(url.href); qr.make();
     el('sheetQr').innerHTML = qr.createSvgTag({cellSize:4,margin:16,scalable:true});
