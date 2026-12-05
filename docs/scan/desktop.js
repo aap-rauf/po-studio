@@ -105,7 +105,7 @@ function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, notify
       localStorage.setItem(relayKey,JSON.stringify({user,password}));
       relay={user,password};peer?.destroy();peer=null;connections.clear();
       el('relayForm').reset();updateQr();refresh();
-      el('relayStatus').textContent='Relay verified and saved. Reconnect your phone to this PO.';
+      el('relayStatus').textContent='Relay verified and saved. Your paired phone will connect automatically.';
     }catch(error){el('relayStatus').textContent=error.message;}
     finally{clearTimeout(timer);rtc?.close();button.disabled=false;}
   };

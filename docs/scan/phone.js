@@ -23,8 +23,6 @@ function updateSyncState() {
   const indicator=el('syncState');
   indicator.dataset.state=label;indicator.title=label;el('syncLabel').textContent=label;
   el('pending').textContent=count && !ready?count+' pending on this phone':'';
-  el('retry').hidden=!paired || (ready && !count);
-  el('retry').textContent=ready?'Retry pending scans':'Reconnect to desktop';
 }
 function flush(){
   if(!ready || !link?.open || inflight || !state.pending.length)return;
@@ -50,7 +48,7 @@ async function connect(){
     if(peer!==current || ready)return;
     disconnect();
     message(error.type==='peer-unavailable'?'The paired PO is unavailable. Open that PO on the desktop.':
-      'Connection interrupted. Check internet access on both devices, then tap Reconnect to desktop.');
+      'Connection interrupted. Retrying automatically.');
   });
 }
 function disconnect(){
@@ -104,7 +102,6 @@ function reconnect(){
   const old=peer;peer=null;old?.destroy();
   connect();
 }
-el('retry').onclick=()=>{if(ready && !inflight)flush();else reconnect();};
 window.addEventListener('online',reconnect);
 window.addEventListener('offline',disconnect);
 let hiddenAt=0;
@@ -113,7 +110,7 @@ document.addEventListener('visibilitychange',()=>{
   else if(!ready || (hiddenAt && Date.now()-hiddenAt>5000))reconnect();
 });
 window.addEventListener('pageshow',event=>{if(event.persisted)reconnect();});
-setInterval(()=>{if(inflight && Date.now()-lastSend>15000)disconnect();connect();},5000);
+setInterval(()=>{if(inflight && Date.now()-lastSend>15000)disconnect();if(ready)flush();else connect();},5000);
 
 el('scanForm').onsubmit=event=>{
   event.preventDefault();

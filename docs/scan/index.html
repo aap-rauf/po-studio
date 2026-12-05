@@ -11,11 +11,11 @@
 <label for="barcode">Barcode <span>*</span></label><div class="field"><input id="barcode" placeholder="Scan or type a barcode" required maxlength="128" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="cameraBtn" type="button" aria-label="Scan barcode with camera"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M7 8v8m3-8v8m4-8v8m3-8v8"/></svg><span>Scan</span></button></div>
 <label for="qty">Quantity <span>*</span></label><div class="field"><input id="qty" type="text" inputmode="numeric" required pattern="[0-9]{1,6}" maxlength="6" value="1"><button id="minus" type="button" aria-label="Decrease quantity">−</button><button id="plus" type="button" aria-label="Increase quantity">+</button></div>
 <footer><div><button id="cancel" type="button">Cancel</button><button id="add" type="submit"><span id="savedCheck" hidden role="img" aria-label="Item added">✓ </span>Save</button></div></footer></form></section>
-<p id="status" role="status"></p><p id="pending" role="status"></p><button id="retry" hidden>Retry pending scans</button></main>
+<p id="status" role="status"></p><p id="pending" role="status"></p></main>
 <dialog id="duplicateScan" aria-labelledby="duplicateTitle" aria-describedby="duplicateDescription duplicateCounts">
   <h2 id="duplicateTitle">Add this item again?</h2><p id="duplicateDescription"></p>
   <dl class="countReview" id="duplicateCounts"><div><dt>In order</dt><dd id="existingQty"></dd></div><div><dt>This scan</dt><dd id="extraQty"></dd></div><div><dt>New total</dt><dd id="resultQty"></dd></div></dl>
   <form method="dialog"><button type="submit" value="cancel" autofocus>Cancel</button><button type="submit" value="add">Add</button></form>
 </dialog>
 <dialog id="viewfinder" aria-label="Scan barcode"><div id="camera"></div><div class="aim"></div><div class="cameraTools"><button id="torch" hidden>Light</button><button id="flip" hidden>Switch camera</button><button id="closeCamera">Close</button></div></dialog>
-<script src="vendor/html5-qrcode.min.js"></script><script src="peer-options.js?v=2"></script><script src="vendor/peerjs.min.js"></script><script src="phone.js?v=28"></script><script src="install.js"></script></body></html>
+<script src="vendor/html5-qrcode.min.js"></script><script src="peer-options.js?v=2"></script><script src="vendor/peerjs.min.js"></script><script src="phone.js?v=29"></script><script src="install.js"></script></body></html>
