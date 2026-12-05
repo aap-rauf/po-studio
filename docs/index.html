@@ -164,7 +164,7 @@
 <dialog class="admin-dialog" id="sheetInbox" aria-labelledby="sheetTitle">
   <div class="admin-form"><h2 id="sheetTitle">Phone scans</h2>
     <section id="sheetConnected">
-      <p>Open your phone camera and scan this QR code. Saved items appear in this order automatically.</p><div id="sheetQr" style="width:min(100%,280px);margin:auto"></div>
+      <p>Scan once to pair a phone with this store. Paired phones follow the open PO until you change stores.</p><div id="sheetQr" style="width:min(100%,280px);margin:auto"></div>
         <a id="sheetPhoneLink" target="_blank" rel="noopener noreferrer">Open scanner in this browser</a>
     </section>
     <details id="relaySettings"><summary>Desktop relay setup</summary>
@@ -181,7 +181,7 @@
   </div>
 </dialog>
 <script src="scan/vendor/qrcode.js"></script>
-<script src="scan/peer-options.js?v=2"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=direct3"></script>
+<script src="scan/peer-options.js?v=2"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=store1"></script>
 <script>
     (async()=>{
       let STORES=[];
@@ -252,7 +252,7 @@
       }
       window.addEventListener('pagehide',savePairedOrder);
 
-      function setOrderId(){phoneSession=null;savePairedOrder();orderId='PO-'+crypto.randomUUID()}
+      function setOrderId(){phoneSession=null;orderId='PO-'+crypto.randomUUID();savePairedOrder()}
       function openStoreList(query){const q=(query??'').trim().toLocaleLowerCase();storeResults=STORES.filter(s=>s.name.toLocaleLowerCase().includes(q)||s.id.toLocaleLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));activeStoreIndex=storeResults.length?0:-1;const list=$('storeList');list.replaceChildren();if(!storeResults.length){const none=document.createElement('div');none.className='store-none';none.textContent='No stores found';list.appendChild(none)}else storeResults.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.className='store-option'+(i===activeStoreIndex?' active':'');b.setAttribute('role','option');b.setAttribute('aria-selected',String(i===activeStoreIndex));b.textContent=s.name;b.addEventListener('mousedown',e=>e.preventDefault());b.addEventListener('click',()=>chooseStore(s));list.appendChild(b)});list.hidden=false;$('storeSearch').setAttribute('aria-expanded','true')}
       function closeStoreList(){ $('storeList').hidden=true;$('storeSearch').setAttribute('aria-expanded','false');activeStoreIndex=-1 }
       function restoreLastStore(){let savedId='';try{savedId=localStorage.getItem("po-studio-last-store-id")||''}catch{}const saved=STORES.find(s=>s.id===savedId);if(!saved){if(savedId)try{localStorage.removeItem("po-studio-last-store-id")}catch{}return}storeId=saved.id;storeName=saved.name;$("storeSearch").value=storeName;}function chooseStore(s){if(items.length&&s.id!==storeId){$('storeSearch').value=storeName;closeStoreList();toast('Start a new PO before changing stores');return}storeId=s.id;storeName=s.name;try{localStorage.setItem("po-studio-last-store-id",storeId)}catch{}$('storeSearch').value=s.name;closeStoreList();if(inventoryRecords.length)buildInventory();dirtyState()}
@@ -489,14 +489,15 @@
         acceptCsv(event.dataTransfer.files);
       };
       document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).close()));
-      setupPhoneInbox({
+      await loadAdminData();if(!restorePairedOrder()){if(STORES.length)restoreLastStore();setOrderId();}
+      await setupPhoneInbox({
         currentStore:()=>storeId,
         storeLabel:()=>storeName,
         notify:toast,
+        savePairing:savePairedOrder,
         session:create=>{
           if(create && (!phoneSession?.room || phoneSession.store!==storeId)){
             phoneSession={store:storeId,room:'po-'+crypto.randomUUID(),key:crypto.randomUUID(),receipts:{}};
-            savePairedOrder();
           }
           return phoneSession?.store===storeId && phoneSession.room ? phoneSession : null;
         },
@@ -526,7 +527,7 @@
           try{sessionStorage.setItem(snapshotKey,JSON.stringify({...currentOrder(),createOrder}));}catch{}
         }
       });
-      await loadAdminData();if(!restorePairedOrder()){if(STORES.length)restoreLastStore();setOrderId();}void refreshStores();render();$('draftCount').textContent=drafts().length;
+      void refreshStores();render();$('draftCount').textContent=drafts().length;
     })();
   </script>
 </body>

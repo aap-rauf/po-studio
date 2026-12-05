@@ -10,7 +10,7 @@ function validPairing(value){
 window.addEventListener('hashchange',()=>{
   if(validPairing(Object.fromEntries(new URLSearchParams(location.hash.slice(1)))))location.reload();
 });
-const stateKey='po-direct-order-'+device?.room;
+const stateKey='po-direct-order-'+(device?.order || device?.room);
 let state=JSON.parse(localStorage.getItem(stateKey)||'{"rows":[],"pending":[]}');
 let startingPeer=false, paired=false, peer, link, ready=false, inflight='', lastSend=0;
 function persist(next) {
@@ -28,7 +28,7 @@ function flush(){
   if(!ready || !link?.open || inflight || !state.pending.length)return;
   const change=state.pending[0];
   inflight=change.id;lastSend=Date.now();
-  link.send({type:'change',...change});
+  link.send({type:'change',order:device.order,...change});
 }
 async function connect(){
   if(!paired || !navigator.onLine)return;
@@ -46,8 +46,8 @@ async function connect(){
   current.on('open',()=>{if(peer===current)dial();});
   current.on('error',error=>{
     if(peer!==current || ready)return;
-    disconnect();
-    message(error.type==='peer-unavailable'?'The paired PO is unavailable. Open that PO on the desktop.':
+    disconnect();el('pairScanner').hidden=false;
+    message(error.type==='peer-unavailable'?'Waiting for the desktop. If the store changed, scan its new QR.':
       'Connection interrupted. Retrying automatically.');
   });
 }
@@ -61,11 +61,20 @@ function dial(){
     if(link!==c || ready)return;
     disconnect();message('Could not connect across these networks. Keep the paired PO open. If this continues, the connection may need a TURN relay.');
   },18000);
-  c.on('open',()=>c.send({type:'hello',pending:state.pending.map(op=>op.id)}));
+  c.on('open',()=>c.send({type:'hello',order:device.order,pending:state.pending.map(op=>op.id)}));
   c.on('close',()=>{clearTimeout(timeout);if(link===c)disconnect();});
   c.on('error',()=>{if(link===c)disconnect();});
   c.on('data',msg=>{
     if(link!==c)return;
+    if(msg.type==='store-changed'){
+      paired=false;disconnect();localStorage.removeItem(deviceKey);page(false);el('pairScanner').hidden=false;el('newItem').hidden=true;
+      message('Store changed. Scan the new desktop QR.');return;
+    }
+    if(msg.type==='order' && device.order && /^po-[a-f0-9-]{36}$/.test(msg.order)){
+      device.order=msg.order;
+      localStorage.setItem(deviceKey,JSON.stringify(device));
+      disconnect();location.reload();return;
+    }
     if(msg.type==='issue'){inflight='';message(msg.text);return;}
     let rows, acknowledged;
     if(msg.type==='snapshot'){
@@ -79,7 +88,7 @@ function dial(){
     }else return;
     try{persist({rows,pending:state.pending.filter(op=>!acknowledged.has(op.id))});}
     catch{disconnect();message('Phone storage is full.');return;}
-    ready=true;clearTimeout(timeout);
+    ready=true;el('pairScanner').hidden=true;clearTimeout(timeout);
     if(acknowledged.has(inflight))inflight='';
     for(const row of rows)if(row.name)names.set(barcodeKey(row.code),row.name);
     message('');renderItems();flush();
