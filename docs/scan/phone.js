@@ -2,8 +2,22 @@ const el = id => document.getElementById(id);
 const message = text => el('status').textContent=text;
 const params = new URLSearchParams(location.hash.slice(1));
 const deviceKey='po-direct-device';
-const device=params.has('room') ? Object.fromEntries(params) : JSON.parse(localStorage.getItem(deviceKey)||'null');
-if(params.has('room'))device.lease=crypto.randomUUID();
+const savedDevice=()=>JSON.parse(localStorage.getItem(deviceKey)||'null');
+const prior=savedDevice();
+const device=params.has('room') ? Object.fromEntries(params) : prior;
+if(params.has('room')){
+  const sameRoom=prior?.room===device.room && prior.key===device.key;
+  device.lease=(sameRoom && prior.lease) || crypto.randomUUID();
+}
+function adoptPairing(){
+  const saved=savedDevice();
+  if(saved?.room===device?.room && saved?.lease===device?.lease && saved?.order===device?.order)return false;
+  location.reload();
+  return true;
+}
+window.addEventListener('storage',event=>{
+  if(event.key===deviceKey && !document.hidden)adoptPairing();
+});
 const pairingHint='Open Phone scans on your desktop, then tap Scan desktop QR here.';
 function validPairing(value){
   return /^po-[a-f0-9-]{36}$/.test(value?.room) && Boolean(value.key && value.store);
@@ -23,6 +37,7 @@ function updateSyncState() {
   const label=!paired?'Unpaired':count?count+' pending':ready?'Synced':'Waiting for desktop';
   const indicator=el('syncState');
   indicator.dataset.state=label;indicator.title=label;el('syncLabel').textContent=label;
+  if(paired && el('listPage') && !el('listPage').hidden)el('pairScanner').hidden=ready;
   el('pending').textContent=count && !ready?count+' pending on this phone':'';
 }
 function flush(){
@@ -56,11 +71,11 @@ function disconnect(){
   const old=link;link=null;ready=false;inflight='';old?.close();updateSyncState();
 }
 function dial(){
-  if(link || !peer.open)return;
+  if(!paired || link || !peer.open)return;
   const c=link=peer.connect(device.room,{reliable:true,metadata:{key:device.key,lease:device.lease}});
   const timeout=setTimeout(()=>{
     if(link!==c || ready)return;
-    disconnect();message('Could not connect across these networks. Keep the paired PO open. If this continues, the connection may need a TURN relay.');
+    disconnect();el('pairScanner').hidden=false;message('Could not connect across these networks. Keep the paired PO open. If this continues, the connection may need a TURN relay.');
   },18000);
   c.on('open',()=>c.send({type:'hello',invite:device.invite,order:device.order,pending:state.pending.map(op=>op.id)}));
   c.on('close',()=>{clearTimeout(timeout);if(link===c)disconnect();});
@@ -100,7 +115,7 @@ function dial(){
   });
 }
 function init(){
-  if(!validPairing(device)){
+  if(!validPairing(device) || !device.lease || !device.order){
     el('pairScanner').hidden=false;el('newItem').hidden=true;el('empty').hidden=true;
     message(pairingHint);return;
   }
@@ -121,9 +136,9 @@ window.addEventListener('offline',disconnect);
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)hiddenAt=Date.now();
-  else if(!ready || (hiddenAt && Date.now()-hiddenAt>5000))reconnect();
+  else if(!adoptPairing() && (!ready || (hiddenAt && Date.now()-hiddenAt>5000)))reconnect();
 });
-window.addEventListener('pageshow',event=>{if(event.persisted)reconnect();});
+window.addEventListener('pageshow',event=>{if(event.persisted && !adoptPairing())reconnect();});
 setInterval(()=>{if(inflight && Date.now()-lastSend>15000)disconnect();if(ready)flush();else connect();},5000);
 
 el('scanForm').onsubmit=event=>{
