@@ -1,26 +1,41 @@
 if ('serviceWorker' in navigator) {
   const workers=navigator.serviceWorker;
   const pageRelease=document.querySelector('meta[name="scanner-release"]').content;
-  let registration, checking=false, pendingReload=false;
-  const observer=new MutationObserver(applyUpdate);
-
-  function applyUpdate(){
-    if(!pendingReload || document.hidden || document.getElementById('listPage').hidden ||
-       !document.getElementById('selectionBar').hidden || document.querySelector('dialog[open]'))return;
-    pendingReload=false;
-    observer.disconnect();
-    location.reload();
+  const notice=document.getElementById('updateNotice');
+  let registration, checking=false, availableRelease, timer;
+  function safeToReload(){
+    return !document.hidden && !document.getElementById('listPage').hidden &&
+      document.getElementById('selectionBar').hidden && !document.querySelector('dialog[open]');
   }
+  function reloadWhenSafe(){
+    if(!notice.hidden && safeToReload())location.reload();
+  }
+  function scheduleReload(){
+    if(!notice.hidden && safeToReload()){
+      timer ??= setTimeout(reloadWhenSafe,15000);
+    }else{
+      clearTimeout(timer);
+      timer=undefined;
+    }
+  }
+  const observer=new MutationObserver(scheduleReload);
+  document.getElementById('applyUpdate').onclick=reloadWhenSafe;
+  document.getElementById('laterUpdate').onclick=()=>{
+    notice.hidden=true;
+    observer.disconnect();
+    scheduleReload();
+  };
 
   function readRelease(){
     workers.controller?.postMessage({type:'scanner-release'});
   }
   workers.addEventListener('message',event=>{
     if(event.source!==workers.controller || event.data?.type!=='scanner-release' ||
-       event.data.release===pageRelease)return;
-    pendingReload=true;
+       event.data.release===pageRelease || event.data.release===availableRelease)return;
+    availableRelease=event.data.release;
+    notice.hidden=false;
     observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['hidden','open']});
-    applyUpdate();
+    scheduleReload();
   });
   workers.addEventListener('controllerchange',readRelease);
 
@@ -35,7 +50,7 @@ if ('serviceWorker' in navigator) {
     readRelease();
     checkUpdate();
   }).catch(()=>{});
-  document.addEventListener('visibilitychange',()=>{applyUpdate();checkUpdate();});
+  document.addEventListener('visibilitychange',()=>{scheduleReload();checkUpdate();});
   window.addEventListener('online',checkUpdate);
   window.addEventListener('pageshow',checkUpdate);
   setInterval(checkUpdate,60000);
