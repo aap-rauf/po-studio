@@ -37,7 +37,7 @@ function persist(next) {
 function updateSyncState() {
   const count=state.pending.length;
   const label=!paired?'Unpaired':count?count+' pending':ready?'Synced':'Waiting for desktop';
-  el('pairTitle').textContent=paired?'Phone pairing':'Pair this phone';
+  el('pairTitle').textContent=paired?(ready?'Phone connected':'Pairing phone'):'Pair this phone';
   const indicator=el('syncState');
   indicator.dataset.state=label;indicator.title=label;el('syncLabel').textContent=label;
   el('pairScanner').hidden=ready;
@@ -301,7 +301,6 @@ function page(form,code=null,edit=false){
   editing=form?code:null;
   const review=Boolean(form && code && !edit);
   el('deleteItem').hidden=!review;
-  el('scanSummary').hidden=form;
   el('reviewPage').hidden=!review;
   el('formPage').hidden=!form || review;el('listPage').hidden=form;el('back').hidden=!form;
   if(review){renderReview();message('');return;}
@@ -334,7 +333,39 @@ for(const [id,delta] of [['minus',-1],['plus',1]])el(id).onclick=()=>{
   quantity.value=Math.min(999999,Math.max(1,Number(quantity.value)+delta));updateQuantityButtons();
 };
 const viewer=el('viewfinder');
-let reader=null,starting,facing='environment',light=false;
+let reader=null,starting,light=false,largeGuide=false,cameraId='',cameras=[],audioContext;
+function enableScanSound(){
+  try{
+    audioContext??=new (window.AudioContext||window.webkitAudioContext)();
+    audioContext.resume().catch(()=>{});
+  }catch{}
+}
+function scanBeep(){
+  if(audioContext?.state!=='running')return;
+  const tone=audioContext.createOscillator(),gain=audioContext.createGain(),now=audioContext.currentTime;
+  tone.frequency.setValueAtTime(880,now);tone.frequency.setValueAtTime(1175,now+0.065);
+  gain.gain.setValueAtTime(0.001,now);gain.gain.exponentialRampToValueAtTime(0.12,now+0.008);
+  gain.gain.exponentialRampToValueAtTime(0.001,now+0.14);
+  tone.connect(gain);gain.connect(audioContext.destination);tone.start(now);tone.stop(now+0.15);
+}
+function cameraRank(camera){
+  if(/front|user|facetime/i.test(camera.label))return 4;
+  if(/ultra|0[.,]5|macro|telephoto/i.test(camera.label))return 3;
+  if(/main|standard|1[x×]|wide.angle/i.test(camera.label))return 0;
+  return /back|rear|environment/i.test(camera.label)?1:2;
+}
+function scanRegion(width,height){
+  const w=Math.min(width,viewer.clientWidth),h=Math.min(height,viewer.clientHeight);
+  const span=Math.floor(Math.min(w,h)*(largeGuide?0.88:0.60));
+  return {width:pairingCamera?span:Math.floor(w*(largeGuide?0.88:0.60)),height:pairingCamera?span:Math.floor(span*0.66)};
+}
+el('camera').addEventListener('loadedmetadata',event=>{
+  const video=event.target;
+  if(!video.videoWidth)return;
+  const scale=Math.max(viewer.clientWidth/video.videoWidth,viewer.clientHeight/video.videoHeight);
+  viewer.style.setProperty('--preview-width',Math.ceil(video.videoWidth*scale)+'px');
+  viewer.style.setProperty('--preview-height',Math.ceil(video.videoHeight*scale)+'px');
+},true);
 async function stopCamera(){
   const current=reader;reader=null;
   if(viewer.open)viewer.close();
@@ -349,7 +380,11 @@ async function startCamera(){
   viewer.showModal();el('torch').hidden=true;el('flip').hidden=true;light=false;
   try{
     const current=reader=new Html5Qrcode('camera');
-    starting=current.start({facingMode:facing},{fps:10},async code=>{
+    starting=(async()=>{
+      if(!cameras.length)cameras=(await Html5Qrcode.getCameras()).sort((a,b)=>cameraRank(a)-cameraRank(b));
+      if(reader!==current)return;
+      if(!cameraId && cameras.length && cameraRank(cameras[0])<2)cameraId=cameras[0].id;
+      const onCode=async code=>{
       if(reader!==current)return;
       if(pairingCamera){
         let url;
@@ -358,15 +393,22 @@ async function startCamera(){
            !validPairing(Object.fromEntries(new URLSearchParams(url.hash.slice(1)))))return;
         await stopCamera();location.assign(url.href);return;
       }
-      el('barcode').value=code;await stopCamera();quantity.focus();quantity.select();
-    });
+      scanBeep();el('barcode').value=code;await stopCamera();quantity.focus();quantity.select();
+      };
+      const config={fps:10,qrbox:scanRegion};
+      if(cameraId){
+        try{await current.start(cameraId,config,onCode);return;}
+        catch(error){if(!/notfound|overconstrained|device not found/i.test(String(error)))throw error;}
+      }
+      if(reader===current)await current.start({facingMode:'environment'},config,onCode);
+    })();
     await starting;
     if(reader!==current)return;
     const track=el('camera').querySelector('video')?.srcObject?.getVideoTracks()[0];
     el('torch').hidden=!track?.getCapabilities?.().torch;
     el('torch').setAttribute('aria-pressed','false');
-    const devices=await navigator.mediaDevices.enumerateDevices();
-    el('flip').hidden=devices.filter(d=>d.kind==='videoinput').length<2;
+    cameraId=track?.getSettings?.().deviceId || cameraId;
+    el('flip').hidden=cameras.length<2;
   }catch(error){
     await stopCamera();
     const denied=/denied|notallowed|permission/i.test(String(error));
@@ -374,10 +416,30 @@ async function startCamera(){
   }
 }
 el('pairScanner').onclick=()=>{pairingCamera=true;startCamera();};
-el('cameraBtn').onclick=()=>{pairingCamera=false;startCamera();};
+el('cameraBtn').onclick=()=>{enableScanSound();pairingCamera=false;startCamera();};
 el('closeCamera').onclick=stopCamera;
 viewer.addEventListener('cancel',e=>{e.preventDefault();stopCamera();});
-el('flip').onclick=async()=>{await stopCamera();facing=facing==='environment'?'user':'environment';await startCamera();};
+async function restartPreview(change){
+  if(!reader?.isScanning)return;
+  change();await stopCamera();await startCamera();
+}
+el('flip').onclick=()=>restartPreview(()=>{cameraId=cameras[(cameras.findIndex(camera=>camera.id===cameraId)+1)%cameras.length].id;});
+// The bundled html5-qrcode decoder reads qrRegion and its canvas on each frame.
+function resizeScanRegion(){
+  const video=el('camera').querySelector('video'),shade=el('qr-shaded-region');
+  if(!reader?.isScanning || !video || !shade)return;
+  const width=video.clientWidth,height=video.clientHeight,region=scanRegion(width,height);
+  const x=(width-region.width)/2,y=(height-region.height)/2;
+  reader.qrRegion={x,y,...region};
+  reader.canvasElement.width=region.width;reader.canvasElement.height=region.height;
+  shade.style.borderWidth=y+'px '+x+'px';
+}
+el('resizeGuide').onclick=()=>{
+  largeGuide=!largeGuide;
+  const button=el('resizeGuide');
+  button.setAttribute('aria-pressed',String(largeGuide));
+  button.title=largeGuide?'Use small scan area':'Use large scan area';button.setAttribute('aria-label',button.title);resizeScanRegion();
+};
 el('torch').onclick=async()=>{
   try{await reader.applyVideoConstraints({advanced:[{torch:!light}]});light=!light;el('torch').setAttribute('aria-pressed',String(light));}
   catch{el('torch').hidden=true;}
