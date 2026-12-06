@@ -1,5 +1,6 @@
 const el = id => document.getElementById(id);
 const message = text => el('status').textContent=text;
+const pairingMessage=text=>el('pairDetail').textContent=text;
 const params = new URLSearchParams(location.hash.slice(1));
 const deviceKey='po-direct-device';
 const savedDevice=()=>JSON.parse(localStorage.getItem(deviceKey)||'null');
@@ -36,11 +37,11 @@ function persist(next) {
 function updateSyncState() {
   const count=state.pending.length;
   const label=!paired?'Unpaired':count?count+' pending':ready?'Synced':'Waiting for desktop';
-  el('pairTitle').textContent=paired?'Waiting for desktop':'Pair this phone';
+  el('pairTitle').textContent=paired?'Phone pairing':'Pair this phone';
   const indicator=el('syncState');
   indicator.dataset.state=label;indicator.title=label;el('syncLabel').textContent=label;
-  if(paired && el('listPage') && !el('listPage').hidden)el('pairScanner').hidden=ready;
-  el('pending').textContent=count && !ready?count+' pending on this phone':'';
+  el('pairScanner').hidden=ready;
+  el('pairInstructions').hidden=ready;
 }
 function flush(){
   if(!ready || !link?.open || inflight || !state.pending.length)return;
@@ -54,7 +55,7 @@ async function connect(){
     if(peer.disconnected){openingSince=Date.now();peer.reconnect();}
     else if(!peer.open && Date.now()-openingSince>=15000){
       const stalled=peer;peer=null;stalled.destroy();
-      message('Pairing service timed out. Trying again…');
+      pairingMessage('Pairing service timed out. Trying again…');
     }
     else if(peer.open && !link)dial();
     return;
@@ -62,14 +63,14 @@ async function connect(){
   if(startingPeer)return;
   startingPeer=true;
   try{const options=await poPeerOptions();openingSince=Date.now();peer=new Peer(options);}
-  catch(error){message(error.message);return;}
+  catch(error){pairingMessage(error.message);return;}
   finally{startingPeer=false;}
   const current=peer;
   current.on('open',()=>{if(peer===current)dial();});
   current.on('error',error=>{
     if(peer!==current || ready)return;
     disconnect();el('pairScanner').hidden=false;
-    message(error.type==='peer-unavailable'?'Waiting for the desktop. If the store changed, scan its new QR.':
+    pairingMessage(error.type==='peer-unavailable'?'Waiting for the desktop. If the store changed, scan its new QR.':
       'Connection interrupted. Retrying automatically.');
   });
 }
@@ -81,7 +82,7 @@ function dial(){
   const c=link=peer.connect(device.room,{reliable:true,metadata:{key:device.key,lease:device.lease}});
   const timeout=setTimeout(()=>{
     if(link!==c || ready)return;
-    disconnect();el('pairScanner').hidden=false;message('Still trying to connect. Check that both devices are online and the PO is open on the desktop.');
+    disconnect();el('pairScanner').hidden=false;pairingMessage('Still trying to connect. Check that both devices are online and the PO is open on the desktop.');
   },18000);
   c.on('open',()=>c.send({type:'hello',invite:device.invite,order:device.order,pending:state.pending.map(op=>op.id)}));
   c.on('close',()=>{clearTimeout(timeout);if(link===c)disconnect();});
@@ -93,7 +94,7 @@ function dial(){
       const saved=JSON.parse(localStorage.getItem(deviceKey)||'null');
       if(saved?.room===device.room && saved.lease===device.lease)localStorage.removeItem(deviceKey);
       page(false);el('pairScanner').hidden=false;el('newItem').hidden=true;
-      message(msg.type==='replaced'?'Phone disconnected. Scan the current desktop QR to pair again.':'Store changed. Scan the new desktop QR.');return;
+      pairingMessage(msg.type==='replaced'?'Phone disconnected. Scan the current desktop QR to pair again.':'Store changed. Scan the new desktop QR.');return;
     }
     if(msg.type==='order' && device.order && /^po-[a-f0-9-]{36}$/.test(msg.order)){
       delete device.invite;device.order=msg.order;
@@ -117,7 +118,7 @@ function dial(){
     ready=true;el('pairScanner').hidden=true;clearTimeout(timeout);
     if(acknowledged.has(inflight))inflight='';
     for(const row of rows)if(row.name)names.set(barcodeKey(row.code),row.name);
-    message('');renderItems();flush();
+    pairingMessage('');message('');renderItems();flush();
   });
 }
 function init(){
@@ -149,7 +150,7 @@ setInterval(()=>{if(inflight && Date.now()-lastSend>15000)disconnect();if(ready)
 
 el('scanForm').onsubmit=event=>{
   event.preventDefault();
-  if(!paired){message(pairingHint);return;}
+  if(!paired){pairingMessage(pairingHint);return;}
   const barcode=el('barcode').value.trim();
   if(!/^[a-zA-Z0-9][a-zA-Z0-9 ._:/+-]{0,127}$/.test(barcode)){message('Enter a valid product barcode.');return;}
   const qty=Number(el('qty').value);
@@ -369,7 +370,7 @@ async function startCamera(){
   }catch(error){
     await stopCamera();
     const denied=/denied|notallowed|permission/i.test(String(error));
-    message(denied?'Camera access is blocked. Allow camera access for this site, then tap Scan again.':'Could not open the camera. Close other camera apps and tap Scan again.');
+    (pairingCamera?pairingMessage:message)(denied?'Camera access is blocked. Allow camera access for this site, then tap Scan again.':'Could not open the camera. Close other camera apps and tap Scan again.');
   }
 }
 el('pairScanner').onclick=()=>{pairingCamera=true;startCamera();};
