@@ -1,0 +1,8 @@
+{
+  "name": "po-studio-relay",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-09-01",
+  "kv_namespaces": [{"binding": "RELAY"}],
+  "ratelimits": [{"name": "REQUESTS", "namespace_id": "1001", "simple": {"limit": 300, "period": 60}}],
+  "triggers": {"crons": ["*/5 * * * *"]}
+}

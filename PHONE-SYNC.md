@@ -8,6 +8,10 @@ The published pages under `docs/` use PeerJS signaling and WebRTC data channels.
 
 ## Restricted networks
 
+PO Studio includes an optional Cloudflare Worker in `relay/` for the owner's Metered account. The web app stays on GitHub Pages. One Worker serves both desktop and phone. Set an acceptable relay usage limit with Metered before enabling public access. This endpoint is designed for a public scanner: origin checks and rate limits reduce casual reuse, but do not authenticate staff or cap TURN bandwidth. For staff-only access, integrate your identity provider before rollout.
+
+From `relay/`, sign into the owner's Cloudflare account with `npx wrangler@4 login`, deploy with `npx wrangler@4 deploy` (allow the RELAY KV namespace to be provisioned), then set `METERED_DOMAIN` and `METERED_SECRET` using `npx wrangler@4 secret put METERED_DOMAIN` and `npx wrangler@4 secret put METERED_SECRET`. Enter the Metered hostname without a scheme or path. The scheduled Worker creates a 48-hour credential, rotates it daily and allows three minutes for propagation. First startup can take about eight minutes after the schedule is active. Set `poIceEndpoint` to the deployed Worker's HTTPS URL ending in `/ice`, bump the peer-options asset version in both pages and the scanner cache, then publish. Verify the published site with two fresh browsers forced to use relay before announcing availability. Staff do not configure their browsers.
+
 Provide a TURN relay for networks that block direct WebRTC connections. Set `poIceEndpoint` in `docs/scan/peer-options.js` to an HTTPS endpoint you control. Both browsers request an RTC configuration when starting their peer. Return JSON with an `iceServers` array containing STUN and TURN entries, with short-lived TURN usernames and credentials. Configure your credential issuer for the Pages origin and your intended users, and keep the provider's master key on the server. Verify relay-only connections from your store network before rollout.
 
 ## Existing phones
