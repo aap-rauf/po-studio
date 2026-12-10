@@ -4,7 +4,8 @@
   "private": true,
   "description": "Temporary QR pairing and phone barcode relay for PO Studio",
   "scripts": {
-    "start": "node sync-server.js"
+    "start": "node sync-server.js",
+    "dev": "node --env-file-if-exists=.env.development.local sync-server.js"
   },
   "dependencies": {
     "html5-qrcode": "2.3.8",
