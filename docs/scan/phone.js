@@ -351,10 +351,17 @@ function scanBeep(){
 function isUltraWide(label){
   return /ultra|0[.,][56]\s*[x×]|\b0[.,][56]\b/i.test(label);
 }
-function cameraRank(camera){
+const galaxyS25Ultra=(async()=>{
+  try{
+    const identity=await navigator.userAgentData?.getHighEntropyValues(['model']);
+    return /\bSM-S938[A-Z0-9]*\b/i.test(identity?.model || navigator.userAgent);
+  }catch{return /\bSM-S938[A-Z0-9]*\b/i.test(navigator.userAgent);}
+})();
+function cameraRank(camera,preferCameraZero=false){
   if(/front|user|facetime/i.test(camera.label))return 4;
   if(isUltraWide(camera.label) || /macro|telephoto/i.test(camera.label))return 3;
   if(/main|standard|1[x×]|wide.angle/i.test(camera.label))return 0;
+  if(preferCameraZero && /\bcamera2?\s+0\b/i.test(camera.label) && /back|rear/i.test(camera.label))return 0.5;
   return /back|rear|environment/i.test(camera.label)?1:2;
 }
 function scanRegion(width,height){
@@ -384,8 +391,10 @@ async function startCamera(){
   let cameraAccepted=false;
   try{
     const current=reader=new Html5Qrcode('camera');
+    const s25Ultra=await galaxyS25Ultra;
+    if(reader!==current)return;
     starting=(async()=>{
-      if(!cameras.length)cameras=(await Html5Qrcode.getCameras()).sort((a,b)=>cameraRank(a)-cameraRank(b));
+      if(!cameras.length)cameras=(await Html5Qrcode.getCameras()).sort((a,b)=>cameraRank(a,s25Ultra)-cameraRank(b,s25Ultra));
       if(reader!==current)return;
       const preferred=cameraSide==='user' ? cameras.find(camera=>cameraRank(camera)===4) : cameras.find(camera=>cameraRank(camera)<2);
       const onCode=async code=>{
@@ -426,8 +435,14 @@ async function startCamera(){
       (pairingCamera?pairingMessage:message)('The browser selected the ultra-wide lens. A main rear camera could not be opened.');
       return;
     }
-    cameraAccepted=true;
     const capabilities=track?.getCapabilities?.();
+    const zoom=capabilities?.zoom;
+    const rear1x=s25Ultra && cameraSide==='environment' && zoom?.min<=1 && zoom.max>=1;
+    if(rear1x){
+      await track.applyConstraints({...track.getConstraints(),advanced:[{zoom:1}]}).catch(()=>{});
+    }
+    if(reader!==current)return;
+    cameraAccepted=true;
     el('torch').hidden=!capabilities?.torch;
     if(capabilities?.focusMode?.includes('continuous')){
       track.applyConstraints({...track.getConstraints(),focusMode:{ideal:'continuous'}}).catch(()=>{});
