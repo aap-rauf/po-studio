@@ -1,4 +1,4 @@
-async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, notify, savePairing}) {
+async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, checkBarcode, notify, savePairing}) {
   const el = id => document.getElementById(id);
   const status = text => el('sheetStatus').textContent = text;
   let starting=false, active, peer, previous = new Map();
@@ -140,6 +140,10 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
           const ack = Array.isArray(msg.pending) ? msg.pending.filter(id=>Object.hasOwn(receipts,id)) : [];
           send(c,{type:'snapshot',rows:[...previous.values()],ack});
           status('Phone connected.');
+        } else if (connections.has(c) && msg?.type === 'check-barcode') {
+          if(!owns(c) || msg.order!==orderRoom || typeof msg.barcode!=='string' ||
+             !/^[a-zA-Z0-9][a-zA-Z0-9 ._:/+-]{0,127}$/.test(msg.barcode))return;
+          send(c,{type:'barcode-check',barcode:msg.barcode,reason:checkBarcode(msg.barcode)});
         } else if (connections.has(c) && msg?.type === 'change') {
           if(!owns(c) || msg.order!==orderRoom)return;
           try {
