@@ -64,8 +64,12 @@ function updateSyncState() {
 function flush(){
   if(!ready || !link?.open || inflight || !state.pending.length)return;
   const change=state.pending[0];
+  if(change.sent===false){
+    try{persist({...state,pending:[{...change,sent:true},...state.pending.slice(1)]});}
+    catch{message('Phone storage is full.');return;}
+  }
   inflight=change.id;lastSend=Date.now();
-  link.send({type:'change',order:device.order,...change});
+  link.send({type:'change',order:device.order,id:change.id,barcode:change.barcode,qty:change.qty,action:change.action});
 }
 async function connect(){
   if(!paired || !navigator.onLine)return;
@@ -226,7 +230,7 @@ let editing=null,selecting=false;
 const selected=new Set();
 function queueChange(barcode,qty,action){
   try{
-    const change={id:crypto.randomUUID(),barcode,qty,action};
+    const change={id:crypto.randomUUID(),barcode,qty,action,sent:false};
     persist({...state,pending:[...state.pending,change]});updateSyncState();return true;
   }catch{message('Phone storage is full.');return false;}
 }
@@ -317,7 +321,21 @@ function renderItems(){
 }
 function removeCodes(codes){
   if(!confirm('Delete '+codes.length+' selected item'+(codes.length===1?'':'s')+' from this order?'))return false;
-  for(const code of codes)if(!queueChange(code,0,'delete'))return false;
+  const targets=new Map(codes.map(code=>[barcodeKey(code),code]));
+  const needsDelete=new Set(state.rows.map(row=>barcodeKey(row.code)));
+  const pending=state.pending.filter(op=>{
+    const key=barcodeKey(op.barcode);
+    if(!targets.has(key))return true;
+    // Older queues did not record whether a change had already been sent.
+    if(op.sent===false)return false;
+    needsDelete.add(key);
+    return true;
+  });
+  for(const [key,barcode] of targets){
+    if(needsDelete.has(key))pending.push({id:crypto.randomUUID(),barcode,qty:0,action:'delete',sent:false});
+  }
+  try{persist({...state,pending});}
+  catch{message('Phone storage is full.');return false;}
   selecting=false;selected.clear();renderItems();flush();return true;
 }
 el('selectMode').onclick=()=>{selecting=!selecting;selected.clear();renderItems();};
