@@ -396,16 +396,30 @@ async function startCamera(){
       scanBeep();el('barcode').value=code;await stopCamera();quantity.focus();quantity.select();
       };
       const config={fps:10,qrbox:scanRegion};
+      const quality={width:{ideal:1920},height:{ideal:1080}};
+      function startWithQuality(camera, selection){
+        return current.start(camera,{...config,videoConstraints:{...selection,...quality}},onCode);
+      }
       if(cameraId){
-        try{await current.start(cameraId,config,onCode);return;}
+        try{await startWithQuality(cameraId,{deviceId:{exact:cameraId}});return;}
         catch(error){if(!/notfound|overconstrained|device not found/i.test(String(error)))throw error;}
       }
-      if(reader===current)await current.start({facingMode:'environment'},config,onCode);
+      if(reader!==current)return;
+      const rear={facingMode:'environment'};
+      try{await startWithQuality(rear,rear);}
+      catch(error){
+        if(reader!==current || !/overconstrained|constraint|notreadable/i.test(String(error)))throw error;
+        await current.start(rear,config,onCode);
+      }
     })();
     await starting;
     if(reader!==current)return;
     const track=el('camera').querySelector('video')?.srcObject?.getVideoTracks()[0];
-    el('torch').hidden=!track?.getCapabilities?.().torch;
+    const capabilities=track?.getCapabilities?.();
+    el('torch').hidden=!capabilities?.torch;
+    if(capabilities?.focusMode?.includes('continuous')){
+      track.applyConstraints({...track.getConstraints(),focusMode:{ideal:'continuous'}}).catch(()=>{});
+    }
     el('torch').setAttribute('aria-pressed','false');
     cameraId=track?.getSettings?.().deviceId || cameraId;
     el('flip').hidden=cameras.length<2;
