@@ -1,30 +1,27 @@
 if ('serviceWorker' in navigator) {
   const workers=navigator.serviceWorker;
   const pageRelease=document.querySelector('meta[name="scanner-release"]').content;
-  const notice=document.getElementById('updateNotice');
-  let registration, checking=false, availableRelease, timer;
-  function safeToReload(){
-    return !document.hidden && !document.getElementById('listPage').hidden &&
-      document.getElementById('selectionBar').hidden && !document.querySelector('dialog[open]');
-  }
-  function reloadWhenSafe(){
-    if(!notice.hidden && safeToReload())location.reload();
-  }
-  function scheduleReload(){
-    if(!notice.hidden && safeToReload()){
-      timer ??= setTimeout(reloadWhenSafe,15000);
-    }else{
-      clearTimeout(timer);
-      timer=undefined;
+  const releaseKey='po-scanner-last-release';
+  try {
+    const previous=Number(localStorage.getItem(releaseKey));
+    if(Number(pageRelease)>previous){
+      localStorage.setItem(releaseKey,pageRelease);
+      if(previous){
+        const toast=document.getElementById('updateToast');
+        toast.hidden=false;
+        requestAnimationFrame(()=>{toast.textContent='Scanner updated';});
+        setTimeout(()=>{toast.hidden=true;},5000);
+      }
     }
-  }
-  const observer=new MutationObserver(scheduleReload);
-  document.getElementById('applyUpdate').onclick=reloadWhenSafe;
-  document.getElementById('laterUpdate').onclick=()=>{
-    notice.hidden=true;
+  } catch {}
+  let registration, checking=false, availableRelease;
+  function applyUpdate(){
+    if(!availableRelease || document.hidden || document.getElementById('listPage').hidden ||
+       !document.getElementById('selectionBar').hidden || document.querySelector('dialog[open]'))return;
     observer.disconnect();
-    scheduleReload();
-  };
+    location.reload();
+  }
+  const observer=new MutationObserver(applyUpdate);
 
   function readRelease(){
     workers.controller?.postMessage({type:'scanner-release'});
@@ -33,9 +30,8 @@ if ('serviceWorker' in navigator) {
     if(event.source!==workers.controller || event.data?.type!=='scanner-release' ||
        event.data.release===pageRelease || event.data.release===availableRelease)return;
     availableRelease=event.data.release;
-    notice.hidden=false;
     observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['hidden','open']});
-    scheduleReload();
+    applyUpdate();
   });
   workers.addEventListener('controllerchange',readRelease);
 
@@ -50,7 +46,7 @@ if ('serviceWorker' in navigator) {
     readRelease();
     checkUpdate();
   }).catch(()=>{});
-  document.addEventListener('visibilitychange',()=>{scheduleReload();checkUpdate();});
+  document.addEventListener('visibilitychange',()=>{applyUpdate();checkUpdate();});
   window.addEventListener('online',checkUpdate);
   window.addEventListener('pageshow',checkUpdate);
   setInterval(checkUpdate,60000);
