@@ -142,7 +142,11 @@ async function setupPhoneInbox({currentStore, storeLabel, session, rows, apply, 
           status('Phone connected.');
         } else if (connections.has(c) && msg?.type === 'change') {
           if(!owns(c) || msg.order!==orderRoom)return;
-          try { apply(msg); publish(msg.id,c); }
+          try {
+            const rejected=apply(msg);
+            if(rejected)send(c,{type:'scan-rejected',id:msg.id,reason:rejected});
+            else publish(msg.id,c);
+          }
           catch (error) { send(c,{type:'issue',text:error.message}); }
         }
       });
