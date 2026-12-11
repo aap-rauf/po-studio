@@ -50,14 +50,14 @@ el('dismissRejectedScans').onclick=()=>{
 };
 function updateSyncState() {
   const count=state.pending.length;
-  const label=!paired?'Unpaired':count?count+' pending':ready?'Synced':'Waiting for desktop';
-  el('pairTitle').textContent=paired?(ready?'Phone connected':'Pairing phone'):'Pair this phone';
+  const label=!paired?'Unpaired':count?count+' pending':ready?'Synced':'Connecting to desktop…';
+  el('pairTitle').textContent=ready?'Connected':'Connect to desktop';
   const indicator=el('syncState');
   const waiting=paired && !ready;
   indicator.dataset.state=label;indicator.dataset.waiting=String(waiting && !count);
   el('syncLabel').hidden=waiting && !count;el('syncLabel').textContent=label;
-  el('pairScannerLabel').textContent=waiting?'Waiting for desktop':'Scan desktop QR';
-  el('pairScanner').setAttribute('aria-label',waiting?'Waiting for desktop. Scan a new desktop QR code':'Scan desktop QR');
+  el('pairScannerLabel').textContent=waiting?'Connecting to desktop…':'Scan desktop QR';
+  el('pairScanner').setAttribute('aria-label',waiting?'Connecting to desktop…. Scan a new desktop QR code':'Scan desktop QR');
   el('pairScanner').hidden=ready;
   el('pairInstructions').hidden=paired;
 }
