@@ -34,20 +34,23 @@ function persist(next) {
   localStorage.setItem(stateKey,JSON.stringify(next));
   state=next;
 }
-function renderRejectedScans(){
-  const rejected=state.rejected || [];
-  const list=el('rejectedScansList');
-  list.replaceChildren(...rejected.map(scan=>{
-    const row=document.createElement('li');
-    row.textContent=scan.barcode+' × '+scan.qty+' · '+scan.reason;
-    return row;
-  }));
-  el('rejectedScans').hidden=!rejected.length;
+let barcodeCheck='';
+function checkScannedBarcode(){
+  barcodeCheck='';
+  el('barcodeNotice').textContent='';
+  const barcode=el('barcode').value.trim();
+  if(!/^[a-zA-Z0-9][a-zA-Z0-9 ._:/+-]{0,127}$/.test(barcode))return;
+  if(!ready || !link?.open){
+    el('barcodeNotice').textContent='Inventory will be checked when the desktop reconnects.';
+    return;
+  }
+  link.send({type:'check-barcode',order:device.order,barcode});
 }
-el('dismissRejectedScans').onclick=()=>{
-  try{persist({...state,rejected:[]});renderRejectedScans();}
-  catch{message('Phone storage is full.');}
-};
+el('barcode').addEventListener('input',()=>{
+  barcodeCheck='';
+  el('barcodeNotice').textContent='';
+});
+el('barcode').addEventListener('change',checkScannedBarcode);
 function updateSyncState() {
   const count=state.pending.length;
   const label=!paired?'Unpaired':count?count+' pending':ready?'Synced':'Connecting to desktop…';
@@ -123,6 +126,13 @@ function dial(){
       localStorage.setItem(deviceKey,JSON.stringify(device));
       disconnect();location.reload();return;
     }
+    if(msg.type==='barcode-check'){
+      if(!el('formPage').hidden && msg.barcode===el('barcode').value.trim()){
+        barcodeCheck=msg.reason?msg.barcode:'';
+        el('barcodeNotice').textContent=msg.reason?msg.barcode+' · '+msg.reason:'';
+      }
+      return;
+    }
     if(msg.type==='scan-rejected' && msg.id===inflight){
       const scan=state.pending.find(op=>op.id===msg.id);
       if(!scan)return;
@@ -130,7 +140,7 @@ function dial(){
         persist({...state,pending:state.pending.filter(op=>op.id!==msg.id),
           rejected:[...(state.rejected || []),{barcode:scan.barcode,qty:scan.qty,reason:msg.reason}]});
       }catch{disconnect();message('Phone storage is full.');return;}
-      inflight='';message(scan.barcode+' · '+msg.reason);renderItems();flush();return;
+      inflight='';el('scanRejection').textContent=scan.barcode+' · '+msg.reason;renderItems();flush();return;
     }
     if(msg.type==='issue'){inflight='';message(msg.text);return;}
     let rows, acknowledged;
@@ -210,6 +220,8 @@ el('scanForm').onsubmit=event=>{
   saveScan(barcode,qty);
 };
 function saveScan(barcode,qty){
+  if(barcodeCheck===barcode){checkScannedBarcode();return;}
+  el('scanRejection').textContent='';
   if(!queueChange(barcode,qty,editing?"set":"add"))return;
   if(editing)page(true,editing);
   else {
@@ -274,7 +286,6 @@ function renderReview(){
   el('reviewQty').textContent=balances().get(editing)||0;
 }
 function renderItems(){
-  renderRejectedScans();
   if(editing && !el('reviewPage').hidden)renderReview();
   const groups=balances();
   const list=el('items');list.replaceChildren();
@@ -351,7 +362,7 @@ function page(form,code=null,edit=false){
   el('formPage').hidden=!form || review;el('listPage').hidden=form;el('back').hidden=!form;
   if(review){renderReview();message('');return;}
   if(form){
-    el('scanForm').reset();el('formTitle').hidden=!editing;el('formTitle').textContent=editing?(names.get(barcodeKey(code))||'Edit quantity'):'';
+    el('scanForm').reset();barcodeCheck='';el('barcodeNotice').textContent='';el('formTitle').hidden=!editing;el('formTitle').textContent=editing?(names.get(barcodeKey(code))||'Edit quantity'):'';
     el('barcode').readOnly=Boolean(editing);el('cameraBtn').hidden=Boolean(editing);
 
     if(editing){el('barcode').value=editing;el('qty').value=balances().get(editing);}
@@ -452,7 +463,7 @@ async function startCamera(){
            !validPairing(Object.fromEntries(new URLSearchParams(url.hash.slice(1)))))return;
         await stopCamera();location.assign(url.href);return;
       }
-      scanBeep();el('barcode').value=code;await stopCamera();quantity.focus();quantity.select();
+      scanBeep();el('barcode').value=code;await stopCamera();checkScannedBarcode();quantity.focus();quantity.select();
       };
       const config={fps:10,qrbox:scanRegion};
       const quality={width:{ideal:1920},height:{ideal:1080}};
