@@ -1,11 +1,11 @@
-const release='39';
+const release='40';
 const cacheName='po-mobile-store-v'+release;
 self.addEventListener('message',event=>{
   if(event.data?.type==='scanner-release')event.source?.postMessage({type:'scanner-release',release});
 });
-const files=['./','index.html','scanner.css?v=29','phone.js?v=38','product-names.json','peer-options.js?v=4','vendor/peerjs.min.js','install.js?v=37','vendor/html5-qrcode.min.js','icon-192.png','icon-512.png','manifest.webmanifest'];
+const files=['./','index.html','scanner.css?v=29','phone.js?v=40','product-names.json','peer-options.js?v=4','vendor/peerjs.min.js','install.js?v=37','vendor/html5-qrcode.min.js','icon-192.png','icon-512.png','manifest.webmanifest'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(files.map(file=>new Request(new URL(file,self.registration.scope),{cache:"reload"})))).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.delete('po-mobile-store-v38').then(()=>self.clients.claim())));
+self.addEventListener('activate',e=>e.waitUntil(caches.delete('po-mobile-store-v39').then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope))return;
   const url=new URL(e.request.url);
