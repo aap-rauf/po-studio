@@ -431,7 +431,7 @@
         });
       }
       function newPO(){if((createOrder?.items||items).length&&!confirm('Start a new PO? Current order items will be cleared.'))return;openCreateOrder();void stopPhonePairing();items=[];currentCompanyName='';currentNotes='';$('storeSearch').value=storeName;setOrderId();render();dirtyState();showBuilder()}
-      function exportCSV(){if(!storeId){toast('Select a store before downloading');return}if(!items.length){toast('Scan at least one product before downloading');return}const rows=items.map(it=>[it.sku,storeId,storeName,it.category,it.product,it.recommended,it.modifiedStock,it.reason||'',readDate(it.expectedDate)]);const csv=[HEADERS,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a'),now=new Date(),pad=n=>String(n).padStart(2,'0'),timestamp=`${pad(now.getDate())}-${pad(now.getMonth()+1)}-${String(now.getFullYear()).slice(-2)}_${pad(now.getHours())}.${pad(now.getMinutes())}`;a.href=url;a.download=`PO--${timestamp}.csv`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);if(!matchMedia('(prefers-reduced-motion: reduce)').matches){$('exportBtn').querySelector('svg').animate([{transform:'translateY(0)'},{transform:'translateY(4px)'},{transform:'translateY(0)'}],{duration:460,easing:'ease-out'})}toast('Stock update CSV downloaded')}
+      function exportCSV(){if(!storeId){toast('Select a store before downloading');return}if(!items.length){toast('Scan at least one product before downloading');return}if(items.some(it=>!it.sku)){toast('Resolve or remove barcodes missing from inventory before downloading');return}const rows=items.map(it=>[it.sku,storeId,storeName,it.category,it.product,it.recommended,it.modifiedStock,it.reason||'',readDate(it.expectedDate)]);const csv=[HEADERS,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a'),now=new Date(),pad=n=>String(n).padStart(2,'0'),timestamp=`${pad(now.getDate())}-${pad(now.getMonth()+1)}-${String(now.getFullYear()).slice(-2)}_${pad(now.getHours())}.${pad(now.getMinutes())}`;a.href=url;a.download=`PO--${timestamp}.csv`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);if(!matchMedia('(prefers-reduced-motion: reduce)').matches){$('exportBtn').querySelector('svg').animate([{transform:'translateY(0)'},{transform:'translateY(4px)'},{transform:'translateY(0)'}],{duration:460,easing:'ease-out'})}toast('Stock update CSV downloaded')}
       $('storeSearch').addEventListener('focus',()=>{if(storeName)$('storeSearch').select();openStoreList('')});$('storeSearch').addEventListener('input',e=>openStoreList(e.target.value));$('storeSearch').addEventListener('keydown',e=>{if(e.key==='Escape'){closeStoreList();$('storeSearch').value=storeName;return}if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if($('storeList').hidden)openStoreList($('storeSearch').value);if(storeResults.length){const delta=e.key==='ArrowDown'?1:-1;activeStoreIndex=Math.max(0,Math.min(activeStoreIndex+delta,storeResults.length-1));$('storeList').querySelectorAll('.store-option').forEach((b,i)=>{b.classList.toggle('active',i===activeStoreIndex);b.setAttribute('aria-selected',String(i===activeStoreIndex))});$('storeList').querySelectorAll('.store-option')[activeStoreIndex]?.scrollIntoView({block:'nearest'})}}if(e.key==='Enter'){e.preventDefault();if(storeResults[activeStoreIndex])chooseStore(storeResults[activeStoreIndex])}});document.addEventListener('click',e=>{if(!$('storeControl').contains(e.target)){closeStoreList();if(storeId)$('storeSearch').value=storeName}});
       $('lookupBtn').addEventListener('click',()=>addScanned($('scanInput').value));$('scanInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addScanned(e.currentTarget.value)}});$('scanQuantity').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addScanned($('scanInput').value)}});$('pairPhoneBtn').addEventListener('click',openPhonePairing);$('stopPhonePairingBtn').addEventListener('click',stopPhonePairing);$('phonePairDialog').addEventListener('cancel',event=>{event.preventDefault();void stopPhonePairing()});$('saveBtn').addEventListener('click',openSaveDialog);$('saveForm').addEventListener('submit',saveDraft);$('cancelSave').addEventListener('click',()=>$('saveDialog').close());$('exportBtn').addEventListener('click',exportCSV);$('createTab').addEventListener('click',openCreateOrder);$('newOrderBtn').addEventListener('click',newPO);$('draftsTab').addEventListener('click',showDrafts);$('clearItems').addEventListener('click',()=>{if(items.length&&!confirm('Clear all scanned items from this PO?'))return;items=[];render();dirtyState()});
       $('sidebarToggle').addEventListener('click',()=>setSidebarOpen(!$('app').classList.contains('sidebar-open')));$('sidebarBackdrop').addEventListener('click',()=>setSidebarOpen(false));$('workspaceNav').addEventListener('click',e=>{const button=e.target.closest('button');if(button&&button.id!=='adminAddProduct')setSidebarOpen(false)});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('app').classList.contains('sidebar-open'))setSidebarOpen(false)});$('adminAddProduct').addEventListener('click',()=>showAdminPage('products'));$('manageStores').addEventListener('click',()=>showAdminPage('stores'));$('toggleStoresBtn').addEventListener('click',()=>toggleAdminPanel('adminStoresContent','toggleStoresBtn'));$('toggleInventoryBtn').addEventListener('click',()=>toggleAdminPanel('adminInventoryContent','toggleInventoryBtn'));$('addProductBtn').addEventListener('click',()=>openProductDialog());$('productForm').addEventListener('submit',saveProduct);$('adminInventorySearch').addEventListener('input',renderAdminInventory);const importDialog = $('csvImportDialog');
@@ -495,9 +495,9 @@
       await loadAdminData();if(!restorePairedOrder()){if(STORES.length)restoreLastStore();setOrderId();}
       function scanInventoryIssue(barcode){
         const key=normalizeBarcode(barcode);
-        if(items.some(it=>normalizeBarcode(it.barcode)===key))return '';
+        if(items.some(it=>it.sku && normalizeBarcode(it.barcode)===key))return '';
         const product=inventoryByBarcode[key];
-        return !product?'Missing from inventory':product.ambiguous?'Matches multiple products':'';
+        return !product?'Barcode not in inventory':product.ambiguous?'Matches multiple products':'';
       }
       await setupPhoneInbox({
         checkBarcode:scanInventoryIssue,
@@ -520,7 +520,7 @@
           if(Object.hasOwn(receipts,id))return;
           const product=inventoryByBarcode[normalizeBarcode(barcode)];
           let index=items.findIndex(it=>normalizeBarcode(it.barcode)===normalizeBarcode(barcode) || (product && it.sku===product.sku));
-          if(index<0 && action!=='delete' && (!product || product.ambiguous)){
+          if(index<0 && action!=='delete' && product?.ambiguous){
             const reason=scanInventoryIssue(barcode);
             const issue=$('phoneIssue');
             issue.textContent=barcode+' · '+reason;issue.hidden=false;
@@ -531,7 +531,11 @@
           if(action==='delete'){
             if(index>=0)items.splice(index,1);
           }else{
-            const it=index>=0 ? items[index] : {barcode:product.barcode,sku:product.sku,product:product.product,category:product.category,recommended:product.recommended,reason:'',expectedDate:''};
+            const existing=items[index];
+            const details=product && !product.ambiguous
+              ? {barcode:existing?.barcode || product.barcode,sku:product.sku,product:product.product,category:product.category,recommended:product.recommended}
+              : {barcode,sku:'',product:'Barcode not in inventory',category:'',recommended:0};
+            const it=existing?.sku ? existing : {reason:'',expectedDate:'',...existing,...details};
             const modifiedStock=qty+(action==='add' ? Number(it.modifiedStock)||0 : 0);
             items[index>=0?index:items.length]={...it,modifiedStock};
           }
