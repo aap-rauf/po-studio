@@ -53,9 +53,13 @@ function updateSyncState() {
   const label=!paired?'Unpaired':count?count+' pending':ready?'Synced':'Waiting for desktop';
   el('pairTitle').textContent=paired?(ready?'Phone connected':'Pairing phone'):'Pair this phone';
   const indicator=el('syncState');
-  indicator.dataset.state=label;indicator.title=label;el('syncLabel').textContent=label;
+  const waiting=paired && !ready;
+  indicator.dataset.state=label;indicator.dataset.waiting=String(waiting && !count);
+  el('syncLabel').hidden=waiting && !count;el('syncLabel').textContent=label;
+  el('pairScannerLabel').textContent=waiting?'Waiting for desktop':'Scan desktop QR';
+  el('pairScanner').setAttribute('aria-label',waiting?'Waiting for desktop. Scan a new desktop QR code':'Scan desktop QR');
   el('pairScanner').hidden=ready;
-  el('pairInstructions').hidden=ready;
+  el('pairInstructions').hidden=paired;
 }
 function flush(){
   if(!ready || !link?.open || inflight || !state.pending.length)return;
@@ -84,7 +88,7 @@ async function connect(){
   current.on('error',error=>{
     if(peer!==current || ready)return;
     disconnect();el('pairScanner').hidden=false;
-    pairingMessage(error.type==='peer-unavailable'?'Waiting for the desktop. If the store changed, scan its new QR.':
+    pairingMessage(error.type==='peer-unavailable'?'Scan again if the store changed.':
       'Connection interrupted. Retrying automatically.');
   });
 }
