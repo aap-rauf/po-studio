@@ -183,7 +183,7 @@
   </div>
 </dialog>
 <script src="scan/vendor/qrcode.js"></script>
-<script src="scan/peer-options.js?v=4"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=single3"></script>
+<script src="scan/peer-options.js?v=4"></script><script src="scan/vendor/peerjs.min.js"></script><script src="scan/desktop.js?v=single4"></script>
 <script>
     (async()=>{
       let STORES=[];
@@ -512,7 +512,12 @@
           if(Object.hasOwn(receipts,id))return;
           const product=inventoryByBarcode[normalizeBarcode(barcode)];
           let index=items.findIndex(it=>normalizeBarcode(it.barcode)===normalizeBarcode(barcode) || (product && it.sku===product.sku));
-          if(index<0 && action!=='delete' && (!product || product.ambiguous))throw Error('Check the desktop catalog for barcode '+barcode+'.');
+          if(index<0 && action!=='delete' && (!product || product.ambiguous)){
+            const reason=product?.ambiguous?'Matches multiple products':'Missing from the catalog';
+            const issue=$('phoneIssue');
+            issue.textContent=barcode+' · '+reason;issue.hidden=false;
+            return reason;
+          }
           const before=items;
           items=items.slice();
           if(action==='delete'){
