@@ -34,9 +34,7 @@ function persist(next) {
   localStorage.setItem(stateKey,JSON.stringify(next));
   state=next;
 }
-let barcodeCheck='';
 function checkScannedBarcode(){
-  barcodeCheck='';
   el('barcodeNotice').textContent='';
   const barcode=el('barcode').value.trim();
   if(!/^[a-zA-Z0-9][a-zA-Z0-9 ._:/+-]{0,127}$/.test(barcode))return;
@@ -47,7 +45,6 @@ function checkScannedBarcode(){
   link.send({type:'check-barcode',order:device.order,barcode});
 }
 el('barcode').addEventListener('input',()=>{
-  barcodeCheck='';
   el('barcodeNotice').textContent='';
 });
 el('barcode').addEventListener('change',checkScannedBarcode);
@@ -128,7 +125,6 @@ function dial(){
     }
     if(msg.type==='barcode-check'){
       if(!el('formPage').hidden && msg.barcode===el('barcode').value.trim()){
-        barcodeCheck=msg.reason?msg.barcode:'';
         el('barcodeNotice').textContent=msg.reason?msg.barcode+' · '+msg.reason:'';
       }
       return;
@@ -220,7 +216,6 @@ el('scanForm').onsubmit=event=>{
   saveScan(barcode,qty);
 };
 function saveScan(barcode,qty){
-  if(barcodeCheck===barcode){checkScannedBarcode();return;}
   el('scanRejection').textContent='';
   if(!queueChange(barcode,qty,editing?"set":"add"))return;
   if(editing)page(true,editing);
@@ -362,7 +357,7 @@ function page(form,code=null,edit=false){
   el('formPage').hidden=!form || review;el('listPage').hidden=form;el('back').hidden=!form;
   if(review){renderReview();message('');return;}
   if(form){
-    el('scanForm').reset();barcodeCheck='';el('barcodeNotice').textContent='';el('formTitle').hidden=!editing;el('formTitle').textContent=editing?(names.get(barcodeKey(code))||'Edit quantity'):'';
+    el('scanForm').reset();el('barcodeNotice').textContent='';el('formTitle').hidden=!editing;el('formTitle').textContent=editing?(names.get(barcodeKey(code))||'Edit quantity'):'';
     el('barcode').readOnly=Boolean(editing);el('cameraBtn').hidden=Boolean(editing);
 
     if(editing){el('barcode').value=editing;el('qty').value=balances().get(editing);}
