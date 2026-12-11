@@ -30,6 +30,7 @@ const stateKey='po-direct-order-'+(device?.order || device?.room);
 let state=JSON.parse(localStorage.getItem(stateKey)||'{"rows":[],"pending":[]}');
 let openingSince=0;
 let startingPeer=false, paired=false, peer, link, ready=false, inflight='', lastSend=0;
+const inventoryRetryAt=new Map();
 function persist(next) {
   localStorage.setItem(stateKey,JSON.stringify(next));
   state=next;
@@ -63,9 +64,14 @@ function updateSyncState() {
 }
 function flush(){
   if(!ready || !link?.open || inflight || !state.pending.length)return;
-  const change=state.pending[0];
+  const now=Date.now();
+  const index=state.pending.findIndex(op=>(inventoryRetryAt.get(barcodeKey(op.barcode)) || 0)<=now);
+  if(index<0)return;
+  const change=state.pending[index];
   if(change.sent===false){
-    try{persist({...state,pending:[{...change,sent:true},...state.pending.slice(1)]});}
+    const pending=state.pending.slice();
+    pending[index]={...change,sent:true};
+    try{persist({...state,pending});}
     catch{message('Phone storage is full.');return;}
   }
   inflight=change.id;lastSend=Date.now();
@@ -132,6 +138,19 @@ function dial(){
     if(msg.type==='scan-rejected' && msg.id===inflight){
       const scan=state.pending.find(op=>op.id===msg.id);
       if(!scan)return;
+      if(msg.reason==='Barcode not in inventory'){
+        const key=barcodeKey(scan.barcode);
+        const deleteIndex=state.pending.findIndex(op=>op.action==='delete' && barcodeKey(op.barcode)===key);
+        const cancelled=deleteIndex>=0 && !state.rows.some(row=>barcodeKey(row.code)===key);
+        const pending=cancelled
+          ? state.pending.filter((op,index)=>index>deleteIndex || barcodeKey(op.barcode)!==key)
+          : state.pending.map(op=>op.id===scan.id ? {...op,sent:false,awaitingInventory:true}:op);
+        try{
+          persist({...state,pending});
+        }catch{disconnect();message('Phone storage is full.');return;}
+        if(!cancelled)inventoryRetryAt.set(key,Date.now()+15000);
+        inflight='';renderItems();flush();return;
+      }
       try{
         persist({...state,pending:state.pending.filter(op=>op.id!==msg.id),
           rejected:[...(state.rejected || []),{barcode:scan.barcode,qty:scan.qty,reason:msg.reason}]});
@@ -276,9 +295,15 @@ function balances(){
   return groups;
 }
 function renderReview(){
-  el('reviewName').textContent=names.get(barcodeKey(editing))||'Unrecognized product';
+  el('reviewName').textContent=scanName(editing);
   el('reviewBarcode').textContent=editing;
   el('reviewQty').textContent=balances().get(editing)||0;
+}
+function scanName(barcode){
+  const key=barcodeKey(barcode);
+  if(state.pending.some(op=>op.awaitingInventory && barcodeKey(op.barcode)===key))
+    return 'Barcode not in inventory';
+  return names.get(key)||'Unrecognized product';
 }
 function renderItems(){
   if(editing && !el('reviewPage').hidden)renderReview();
@@ -286,7 +311,7 @@ function renderItems(){
   const list=el('items');list.replaceChildren();
   for(const [barcode,qty] of groups){
     const li=document.createElement('li'), detail=document.createElement('div'),title=document.createElement('strong'),count=document.createElement('b');
-    const name=names.get(barcodeKey(barcode));title.textContent=name||'Unrecognized product';detail.append(title);
+    title.textContent=scanName(barcode);detail.append(title);
     {const label=document.createElement('small');label.textContent=barcode;detail.append(label);}
         const button=document.createElement('button');button.className='itemRow';
     if(selecting){
