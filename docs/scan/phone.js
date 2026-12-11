@@ -348,9 +348,12 @@ function scanBeep(){
   gain.gain.exponentialRampToValueAtTime(0.001,now+0.14);
   tone.connect(gain);gain.connect(audioContext.destination);tone.start(now);tone.stop(now+0.15);
 }
+function isUltraWide(label){
+  return /ultra|0[.,][56]\s*[x×]|\b0[.,][56]\b/i.test(label);
+}
 function cameraRank(camera){
   if(/front|user|facetime/i.test(camera.label))return 4;
-  if(/ultra|0[.,]5|macro|telephoto/i.test(camera.label))return 3;
+  if(isUltraWide(camera.label) || /macro|telephoto/i.test(camera.label))return 3;
   if(/main|standard|1[x×]|wide.angle/i.test(camera.label))return 0;
   return /back|rear|environment/i.test(camera.label)?1:2;
 }
@@ -378,6 +381,7 @@ let pairingCamera=false;
 async function startCamera(){
   if(reader)return;
   viewer.showModal();el('torch').hidden=true;el('flip').hidden=true;light=false;
+  let cameraAccepted=false;
   try{
     const current=reader=new Html5Qrcode('camera');
     starting=(async()=>{
@@ -385,7 +389,7 @@ async function startCamera(){
       if(reader!==current)return;
       const preferred=cameraSide==='user' ? cameras.find(camera=>cameraRank(camera)===4) : cameras.find(camera=>cameraRank(camera)<2);
       const onCode=async code=>{
-      if(reader!==current)return;
+      if(reader!==current || !cameraAccepted)return;
       if(pairingCamera){
         let url;
         try{url=new URL(code);}catch{return;}
@@ -416,6 +420,13 @@ async function startCamera(){
     await starting;
     if(reader!==current)return;
     const track=el('camera').querySelector('video')?.srcObject?.getVideoTracks()[0];
+    const activeDevice=cameras.find(camera=>camera.id===track?.getSettings?.().deviceId);
+    if(isUltraWide(track?.label) || isUltraWide(activeDevice?.label)){
+      await stopCamera();
+      (pairingCamera?pairingMessage:message)('The browser selected the ultra-wide lens. A main rear camera could not be opened.');
+      return;
+    }
+    cameraAccepted=true;
     const capabilities=track?.getCapabilities?.();
     el('torch').hidden=!capabilities?.torch;
     if(capabilities?.focusMode?.includes('continuous')){
