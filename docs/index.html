@@ -520,8 +520,9 @@
           if(Object.hasOwn(receipts,id))return;
           const product=inventoryByBarcode[normalizeBarcode(barcode)];
           let index=items.findIndex(it=>normalizeBarcode(it.barcode)===normalizeBarcode(barcode) || (product && it.sku===product.sku));
-          if(index<0 && action!=='delete' && product?.ambiguous){
+          if(action!=='delete' && !items[index]?.sku && (!product || product.ambiguous)){
             const reason=scanInventoryIssue(barcode);
+            if(!product)return reason;
             const issue=$('phoneIssue');
             issue.textContent=barcode+' · '+reason;issue.hidden=false;
             return reason;
