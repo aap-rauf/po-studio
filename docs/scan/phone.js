@@ -333,7 +333,7 @@ for(const [id,delta] of [['minus',-1],['plus',1]])el(id).onclick=()=>{
   quantity.value=Math.min(999999,Math.max(1,Number(quantity.value)+delta));updateQuantityButtons();
 };
 const viewer=el('viewfinder');
-let reader=null,starting,light=false,largeGuide=false,cameraId='',cameras=[],audioContext;
+let reader=null,starting,light=false,largeGuide=false,cameraSide='environment',cameras=[],audioContext;
 function enableScanSound(){
   try{
     audioContext??=new (window.AudioContext||window.webkitAudioContext)();
@@ -383,7 +383,7 @@ async function startCamera(){
     starting=(async()=>{
       if(!cameras.length)cameras=(await Html5Qrcode.getCameras()).sort((a,b)=>cameraRank(a)-cameraRank(b));
       if(reader!==current)return;
-      if(!cameraId && cameras.length && cameraRank(cameras[0])<2)cameraId=cameras[0].id;
+      const preferred=cameraSide==='user' ? cameras.find(camera=>cameraRank(camera)===4) : cameras.find(camera=>cameraRank(camera)<2);
       const onCode=async code=>{
       if(reader!==current)return;
       if(pairingCamera){
@@ -400,16 +400,17 @@ async function startCamera(){
       function startWithQuality(camera, selection){
         return current.start(camera,{...config,videoConstraints:{...selection,...quality}},onCode);
       }
-      if(cameraId){
-        try{await startWithQuality(cameraId,{deviceId:{exact:cameraId}});return;}
+      if(preferred?.id){
+        try{await startWithQuality(preferred.id,{deviceId:{exact:preferred.id}});return;}
         catch(error){if(!/notfound|overconstrained|device not found/i.test(String(error)))throw error;}
       }
       if(reader!==current)return;
-      const rear={facingMode:'environment'};
-      try{await startWithQuality(rear,rear);}
+      const facing={facingMode:{exact:cameraSide}};
+      const fallback=cameraSide==='user'?facing:{facingMode:'environment'};
+      try{await startWithQuality(fallback,fallback);}
       catch(error){
         if(reader!==current || !/overconstrained|constraint|notreadable/i.test(String(error)))throw error;
-        await current.start(rear,config,onCode);
+        await current.start(fallback,config,onCode);
       }
     })();
     await starting;
@@ -421,8 +422,12 @@ async function startCamera(){
       track.applyConstraints({...track.getConstraints(),focusMode:{ideal:'continuous'}}).catch(()=>{});
     }
     el('torch').setAttribute('aria-pressed','false');
-    cameraId=track?.getSettings?.().deviceId || cameraId;
-    el('flip').hidden=cameras.length<2;
+    const side=track?.getSettings?.().facingMode;
+    if(side==='user' || side==='environment')cameraSide=side;
+    const flip=el('flip');
+    const label=cameraSide==='user'?'Switch to rear camera':'Switch to front camera';
+    flip.title=label;flip.setAttribute('aria-label',label);
+    flip.hidden=cameras.length<2 || cameras.every(camera=>cameraRank(camera)!==2 && (cameraRank(camera)===4)===(cameraSide==='user'));
   }catch(error){
     await stopCamera();
     const denied=/denied|notallowed|permission/i.test(String(error));
@@ -437,7 +442,7 @@ async function restartPreview(change){
   if(!reader?.isScanning)return;
   change();await stopCamera();await startCamera();
 }
-el('flip').onclick=()=>restartPreview(()=>{cameraId=cameras[(cameras.findIndex(camera=>camera.id===cameraId)+1)%cameras.length].id;});
+el('flip').onclick=()=>restartPreview(()=>{cameraSide=cameraSide==='user'?'environment':'user';});
 // The bundled html5-qrcode decoder reads qrRegion and its canvas on each frame.
 function resizeScanRegion(){
   const video=el('camera').querySelector('video'),shade=el('qr-shaded-region');
