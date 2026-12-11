@@ -13,7 +13,7 @@ export default {
     const url = new URL('https://' + env.METERED_DOMAIN + '/api/v1/turn/credential');
     url.searchParams.set('secretKey', env.METERED_SECRET);
     const response = await fetch(url, {
-      method: 'POST', redirect: 'error', headers: {'Content-Type':'application/json'},
+      method: 'POST', redirect: 'manual', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({expiryInSeconds: 2 * day / 1000, label: 'po-studio-' + now})
     });
     if (!response.ok) throw Error('Metered credential rotation failed (' + response.status + ')');
