@@ -22,7 +22,7 @@ body{background:#f4f5f4;color:#23362c}.bar h1{font-weight:600}.bar small{font-we
 main h2{font-weight:600;margin-bottom:16px}.scanSummary{font-size:13px;font-variant-numeric:tabular-nums}
 #items:not(:empty){border:1px solid #d9e1dc;border-radius:12px;overflow:hidden;background:white}
 #items li{margin:0;border:0;border-radius:0}#items li+li{border-top:1px solid #e2e7e4}
-.itemRow{border-radius:0;padding:16px;gap:16px}.itemRow strong{font-weight:600}.itemRow small{margin-top:4px;font:13px/1.4 ui-monospace,monospace;color:#506157}
+.itemRow{border-radius:0;padding:8px 16px;gap:16px}.itemRow strong{font-weight:600}.itemRow small{margin-top:4px;font:13px/1.4 ui-monospace,monospace;color:#506157}
 .itemRow b{min-width:4ch;text-align:right;font-size:18px;font-weight:600}.itemRow:focus-visible{outline-offset:-3px}
 #scanForm{padding:0;gap:12px;background:none;border:0}
 .scan-fields{display:grid;gap:8px;padding:20px;background:white;border:1px solid #dae4dd;border-radius:12px}#scanForm label{font-weight:500}#scanForm label[for="qty"]{margin-top:8px}
@@ -106,7 +106,7 @@ header .selection{max-width:36rem;margin:0 auto;padding:16px;align-items:center}
   background:#173b31; color:white; font-size:14px; pointer-events:none;
 }
 
-.itemRow{min-height:72px}
+.itemRow{min-height:56px}
 .itemRow strong,.itemRow small{display:block;overflow-wrap:anywhere}
 .itemRow b{flex:none;font-variant-numeric:tabular-nums}
 .item-status{display:block;margin-top:4px;font-size:13px;color:#506157}
