@@ -105,3 +105,12 @@ header .selection{max-width:36rem;margin:0 auto;padding:16px;align-items:center}
   left:50%; transform:translateX(-50%); padding:8px 16px; border-radius:8px;
   background:#173b31; color:white; font-size:14px; pointer-events:none;
 }
+
+.scanned-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 8px;min-height:44px}
+.scanned-heading h2{margin:0;font-size:18px;line-height:1.3}
+#startSelection{padding:0 12px}
+.itemRow{min-height:72px}
+.itemRow strong,.itemRow small{display:block;overflow-wrap:anywhere}
+.itemRow b{flex:none;font-variant-numeric:tabular-nums}
+.item-status{display:block;margin-top:4px;font-size:13px;color:#506157}
+.item-unmatched strong{color:#922c29}
