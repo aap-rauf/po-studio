@@ -106,11 +106,14 @@ header .selection{max-width:36rem;margin:0 auto;padding:16px;align-items:center}
   background:#173b31; color:white; font-size:14px; pointer-events:none;
 }
 
-.itemRow{min-height:56px}
-.itemRow strong,.itemRow small{display:block;overflow-wrap:anywhere}
+.itemRow{height:64px;min-height:64px}
+.itemRow > div{display:grid;grid-template-columns:minmax(0,max-content) auto;justify-content:start;align-items:center;gap:4px 8px}
+.itemRow strong{grid-column:1/-1;line-height:20px}
+.itemRow strong,.itemRow small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.itemRow small{margin-top:0}
 .itemRow b{flex:none;font-variant-numeric:tabular-nums}
-.item-status{display:block;margin-top:4px;font-size:13px;color:#506157}
-.unrecognized-badge{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:6px;background:#f9eae7;color:#852b26;font-size:12px;font-weight:600}
+.item-status{font-size:13px;line-height:18px;color:#506157;white-space:nowrap}
+.unrecognized-badge{grid-column:1/-1;justify-self:start;line-height:16px;padding:2px 8px;border-radius:6px;background:#f9eae7;color:#852b26;font-size:12px;font-weight:600}
 #resolveBarcode{margin-top:12px}
 #resolveHelp{font-size:14px;color:#506157}
 #resolveHelp:empty{display:none}
