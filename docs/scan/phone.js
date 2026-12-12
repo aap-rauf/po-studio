@@ -349,7 +349,7 @@ function renderItems(){
       if(Math.hypot(e.clientX-startX,e.clientY-startY)>10)clearTimeout(timer);
     };
     button.onpointercancel=button.onpointerleave=button.onpointerup=()=>clearTimeout(timer);
-    button.oncontextmenu=e=>{e.preventDefault();clearTimeout(timer);if(!held){held=true;selectRow();}};
+    button.oncontextmenu=e=>e.preventDefault();
     button.onkeydown=e=>{
       if(e.key==='F10' && e.shiftKey){e.preventDefault();selectRow();el('selectAll').focus();}
     };
@@ -363,7 +363,6 @@ function renderItems(){
   list.append(rows);
   for(const barcode of selected)if(!groups.has(barcode))selected.delete(barcode);
   if(!groups.size){selecting=false;selected.clear();}
-  el('startSelection').hidden=selecting || !groups.size;
   focusRow?.focus({preventScroll:true});
   el('storeHeader').hidden=selecting;
   el('selectionBar').hidden=!selecting;el('selectMode').hidden=!selecting;
@@ -391,11 +390,8 @@ function removeCodes(codes){
   catch{message('Phone storage is full.');return false;}
   selecting=false;selected.clear();renderItems();flush();return true;
 }
-el('startSelection').onclick=()=>{
-  selecting=true;renderItems();el('selectAll').focus();
-};
 el('selectMode').onclick=()=>{
-  selecting=false;selected.clear();renderItems();el('startSelection').focus();
+  selecting=false;selected.clear();renderItems();el('items').querySelector('button')?.focus({preventScroll:true});
 };
 el('selectAll').onclick=()=>{for(const code of balances().keys())selected.add(code);renderItems();};
 el('deleteSelected').onclick=()=>removeCodes([...selected]);
