@@ -28,7 +28,11 @@ export default {
     if (request.headers.get('Origin') !== origin) return new Response(null, {status:403});
     const headers = {'Access-Control-Allow-Origin':origin, 'Cache-Control':'no-store', 'Vary':'Origin'};
     const {success} = await env.REQUESTS.limit({key:request.headers.get('CF-Connecting-IP') || 'unknown'});
-    if (!success) return new Response(null, {status:429, headers});
+    const throttled = () => new Response(null, {status:429, headers:{...headers, 'Retry-After':'60'}});
+    if (!success) return throttled();
+    // Cloudflare counts this shared key separately in each edge location.
+    const locationLimit = await env.RELAY_ISSUANCE.limit({key:'po-studio-ice'});
+    if (!locationLimit.success) return throttled();
     const entries = await env.RELAY.get(key, 'json') || [];
     const now = Date.now();
     const current = entries.find(entry => now - entry.created >= propagation && now - entry.created < 2 * day - 60000);
