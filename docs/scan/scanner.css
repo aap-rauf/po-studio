@@ -110,4 +110,7 @@ header .selection{max-width:36rem;margin:0 auto;padding:16px;align-items:center}
 .itemRow strong,.itemRow small{display:block;overflow-wrap:anywhere}
 .itemRow b{flex:none;font-variant-numeric:tabular-nums}
 .item-status{display:block;margin-top:4px;font-size:13px;color:#506157}
-.item-unmatched strong{color:#922c29}
+.unrecognized-badge{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:6px;background:#f9eae7;color:#852b26;font-size:12px;font-weight:600}
+#resolveBarcode{margin-top:12px}
+#resolveHelp{font-size:14px;color:#506157}
+#resolveHelp:empty{display:none}
