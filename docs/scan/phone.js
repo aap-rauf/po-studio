@@ -295,10 +295,31 @@ function balances(){
   return groups;
 }
 function renderReview(){
-  el('reviewName').textContent=scanName(editing);
+  const name=scanName(editing), unmatched=name==='Barcode not in inventory';
+  el('reviewName').textContent=unmatched?editing:name;
+  el('reviewNameLabel').textContent=unmatched?'Barcode':'Product';
+  el('reviewBarcode').parentElement.hidden=unmatched;
+  el('resolveBarcode').hidden=!unmatched;
+  if(!unmatched)el('resolveHelp').textContent='';
   el('reviewBarcode').textContent=editing;
   el('reviewQty').textContent=balances().get(editing)||0;
 }
+el('resolveBarcode').onclick=()=>{
+  const barcode=editing;
+  if(!barcode)return;
+  const help=el('resolveHelp');
+  if(!ready || !link?.open){
+    help.textContent='Connect to the desktop to check inventory.';
+    return;
+  }
+  const key=barcodeKey(barcode);
+  help.textContent='Add or update this barcode in desktop Inventory, then tap Resolve again. Your scanned quantity is kept.';
+  if(!state.pending.some(op=>barcodeKey(op.barcode)===key)){
+    if(!queueChange(barcode,balances().get(barcode)||0,'set'))return;
+  }
+  inventoryRetryAt.delete(key);
+  flush();
+};
 function scanName(barcode){
   const key=barcodeKey(barcode);
   if(state.pending.some(op=>op.awaitingInventory && barcodeKey(op.barcode)===key))
@@ -316,13 +337,15 @@ function renderItems(){
   for(const [barcode,qty] of groups){
     const li=document.createElement('li'), detail=document.createElement('div'),title=document.createElement('strong'),count=document.createElement('b');
     const name=scanName(barcode);
-    title.textContent=name;
-    const label=document.createElement('small');
-    label.textContent=barcode;
-    detail.append(title,label);
+    const unmatched=name==='Barcode not in inventory';
+    title.textContent=unmatched?barcode:name;
+    detail.append(title);
+    const label=document.createElement(unmatched?'span':'small');
+    label.textContent=unmatched?'Unrecognized Barcode':barcode;
+    if(unmatched)label.className='unrecognized-badge';
+    detail.append(label);
     const pending=pendingCodes.has(barcodeKey(barcode));
-    if(name==='Barcode not in inventory')detail.classList.add('item-unmatched');
-    if(pending){
+    if(pending && !unmatched){
       const status=document.createElement('span');
       status.className='item-status';
       status.textContent='Pending sync';
@@ -402,6 +425,7 @@ function page(form,code=null,edit=false){
   const review=Boolean(form && code && !edit);
   el('deleteItem').hidden=!review;
   el('reviewPage').hidden=!review;
+  el('resolveHelp').textContent='';
   el('formPage').hidden=!form || review;el('listPage').hidden=form;el('back').hidden=!form;
   if(review){renderReview();message('');return;}
   if(form){
