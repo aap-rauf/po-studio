@@ -308,12 +308,30 @@ function scanName(barcode){
 function renderItems(){
   if(editing && !el('reviewPage').hidden)renderReview();
   const groups=balances();
-  const list=el('items');list.replaceChildren();
+  const list=el('items'), focusedBarcode=document.activeElement?.dataset.scanBarcode;
+  const pendingCodes=new Set(state.pending.map(op=>barcodeKey(op.barcode)));
+  let focusRow;
+  const rows=document.createDocumentFragment();
+  list.replaceChildren();
   for(const [barcode,qty] of groups){
     const li=document.createElement('li'), detail=document.createElement('div'),title=document.createElement('strong'),count=document.createElement('b');
-    title.textContent=scanName(barcode);detail.append(title);
-    {const label=document.createElement('small');label.textContent=barcode;detail.append(label);}
-        const button=document.createElement('button');button.className='itemRow';
+    const name=scanName(barcode);
+    title.textContent=name;
+    const label=document.createElement('small');
+    label.textContent=barcode;
+    detail.append(title,label);
+    const pending=pendingCodes.has(barcodeKey(barcode));
+    if(name==='Barcode not in inventory')detail.classList.add('item-unmatched');
+    if(pending){
+      const status=document.createElement('span');
+      status.className='item-status';
+      status.textContent='Pending sync';
+      detail.append(status);
+    }
+    const button=document.createElement('button');
+    button.className='itemRow';
+    button.dataset.scanBarcode=barcode;
+    if(barcode===focusedBarcode)focusRow=button;
     if(selecting){
       button.setAttribute('aria-pressed',String(selected.has(barcode)));
       const mark=document.createElement('span');mark.className='selectionCheck';mark.setAttribute('aria-hidden','true');button.append(mark);
@@ -340,9 +358,13 @@ function renderItems(){
       if(selecting){if(selected.has(barcode))selected.delete(barcode);else selected.add(barcode);renderItems();}
       else openForm(barcode);
     };
-    count.textContent='× '+qty;button.append(detail,count);li.append(button);list.append(li);
+    count.textContent='× '+qty.toLocaleString();count.setAttribute('aria-label','Quantity '+qty);button.append(detail,count);li.append(button);rows.append(li);
   }
+  list.append(rows);
+  for(const barcode of selected)if(!groups.has(barcode))selected.delete(barcode);
   if(!groups.size){selecting=false;selected.clear();}
+  el('startSelection').hidden=selecting || !groups.size;
+  focusRow?.focus({preventScroll:true});
   el('storeHeader').hidden=selecting;
   el('selectionBar').hidden=!selecting;el('selectMode').hidden=!selecting;
   el('selectAll').hidden=!selecting;el('deleteSelected').hidden=!selecting;
@@ -369,7 +391,12 @@ function removeCodes(codes){
   catch{message('Phone storage is full.');return false;}
   selecting=false;selected.clear();renderItems();flush();return true;
 }
-el('selectMode').onclick=()=>{selecting=!selecting;selected.clear();renderItems();};
+el('startSelection').onclick=()=>{
+  selecting=true;renderItems();el('selectAll').focus();
+};
+el('selectMode').onclick=()=>{
+  selecting=false;selected.clear();renderItems();el('startSelection').focus();
+};
 el('selectAll').onclick=()=>{for(const code of balances().keys())selected.add(code);renderItems();};
 el('deleteSelected').onclick=()=>removeCodes([...selected]);
 el('deleteItem').onclick=()=>{if(editing && removeCodes([editing]))leave();};
